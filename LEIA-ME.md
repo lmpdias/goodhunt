@@ -26,12 +26,14 @@ O painel do Supabase mostra dois avisos de segurança. O primeiro, "RLS Enabled 
 
 No plano Free, o Supabase pausa os projetos que passam uma semana sem atividade. Antes de um evento, abre o painel e carrega em **Restore** se o projeto estiver pausado.
 
-## 3. Publicar no telemóvel (GitHub Pages, gratuito)
+## 3. Publicação: já feita (GitHub Pages)
 
-1. Em github.com, cria um repositório público (ex.: `rasto`) e faz **Add file > Upload files** do `index.html`.
-2. Em **Settings > Pages**, escolhe **Deploy from a branch**, branch `main`, pasta `/ (root)`, e carrega em **Save**.
-3. Ao fim de um minuto a app fica em `https://<utilizador>.github.io/rasto/`.
-4. No telemóvel, usa **Add to Home Screen** para a ter como app.
+- **App**: https://lmpdias.github.io/rasto/
+- **Código**: https://github.com/lmpdias/rasto
+
+Cada alteração enviada para o branch `main` atualiza a app em cerca de um minuto.
+
+No telemóvel, abre o link e usa **Add to Home Screen** (iPhone, no Safari) ou **Install app** (Android, no Chrome) para a teres como app.
 
 ## Como funciona a proteção contra batota (modo online)
 
