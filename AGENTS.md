@@ -1,4 +1,4 @@
-# AGENTS.md: Rasto
+# AGENTS.md: GoodHunt
 
 Regras para qualquer agente (Claude, Copilot ou outro) que trabalhe neste repositório.
 
@@ -19,7 +19,7 @@ O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/p
 
 ## Regras
 
-- **Publicação:** o GitHub Pages serve o branch `main` a partir da raiz. O `index.html` tem de ficar na raiz, senão o link https://lmpdias.github.io/rasto/ deixa de funcionar. Cada merge no `main` publica em cerca de um minuto.
+- **Publicação:** o GitHub Pages serve o branch `main` a partir da raiz. O `index.html` tem de ficar na raiz, senão o link https://lmpdias.github.io/goodhunt/ deixa de funcionar. Cada merge no `main` publica em cerca de um minuto.
 - **Sem build:** nada de bundlers, frameworks nem `node_modules`. Se um dia for preciso, é uma decisão a tomar antes, não durante uma tarefa.
 - **Proteção contra batota:** o telemóvel nunca recebe as coordenadas de postos futuros nem a resposta certa. Toda a validação de distância e de resposta acontece nas funções do `supabase.sql`. Qualquer alteração tem de manter isto.
 - **Base de dados:** as tabelas não têm políticas RLS de propósito; a app só chama funções `security definer`. Uma função nova tem de ter `set search_path` e `grant execute` explícito para `anon`.

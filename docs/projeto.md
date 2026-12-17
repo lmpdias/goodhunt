@@ -1,4 +1,8 @@
-# Rasto: conceito, estado e próximos passos
+# GoodHunt: conceito, estado e próximos passos
+
+## Nome
+
+O projeto chamou-se Rasto até 17.12.2026 e passou a GoodHunt. O projeto Supabase e o histórico ainda usam o nome antigo.
 
 ## Ideia
 
@@ -32,8 +36,8 @@ A plataforma central regista quem termina primeiro.
 - **Protótipo funcional**: há modo organizador, modo jogador e classificação. Tem modo demo (num só dispositivo) e modo online (Supabase).
 - **Servidor testado**: a base de dados foi testada num Postgres local. Confirmou-se a validação de distância, o bloqueio de 30 s após uma resposta errada, a ordem de chegada e que as tabelas não se conseguem ler diretamente.
 - **App testada**: a app foi testada de ponta a ponta num telemóvel simulado.
-- **Servidor online**: o projeto Supabase `rasto` (Paris, plano Free) foi criado e configurado em 15.10.2026. Um jogo de teste correu no servidor real e as tabelas estão fechadas ao público. A app já está ligada a este projeto.
-- **App publicada**: está em https://lmpdias.github.io/rasto/ e o código em https://github.com/lmpdias/rasto. Em 15.10.2026 correu um jogo completo a partir da app publicada contra o Supabase real, e o mapa OpenStreetMap carrega.
+- **Servidor online**: o projeto Supabase `rasto` (nome antigo, Paris, plano Free) foi criado e configurado em 15.10.2026. Um jogo de teste correu no servidor real e as tabelas estão fechadas ao público. A app já está ligada a este projeto.
+- **App publicada**: está em https://lmpdias.github.io/goodhunt/ e o código em https://github.com/lmpdias/goodhunt. Em 15.10.2026 correu um jogo completo a partir da app publicada contra o Supabase real, e o mapa OpenStreetMap carrega.
 - **Por testar**: o GPS real num telemóvel, no terreno.
 - **Ficou por fazer no protótipo**: a função `admin_game` existe no servidor e no cliente, mas nenhum ecrã a usa, por isso o organizador não consegue reabrir nem editar um jogo publicado. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" está visível para todos os jogadores.
 

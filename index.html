@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14231C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Rasto</title>
+<title>GoodHunt</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Saira+Condensed:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -112,7 +112,7 @@ tr.done td.pos{color:var(--flag)}
 
 <!-- INÍCIO -->
 <section id="home" class="screen"><div class="scroll"><div class="wrap">
-  <div class="brand"><div class="flagmark" aria-hidden="true"></div><div><h1>Rasto</h1><p>Caça ao tesouro de posto em posto</p></div></div>
+  <div class="brand"><div class="flagmark" aria-hidden="true"></div><div><h1>GoodHunt</h1><p>Caça ao tesouro de posto em posto</p></div></div>
   <div id="modeBanner" class="banner"></div>
   <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Equipa Lobo"></div>
   <div class="card">
@@ -197,7 +197,7 @@ const OnlineAPI = {
 
 /* ===== API DEMO (mesma lógica, guardada neste dispositivo) ===== */
 const LocalAPI = (() => {
-  const KEY = "rasto_demo_db";
+  const KEY = "goodhunt_demo_db";
   const LOCK_MS = 30000;
   let mem = null;
   const db = () => { if (!mem) { mem = store.get(KEY); if (!mem || !mem.games) mem = { games:{}, players:{} }; } return mem; };
@@ -270,7 +270,7 @@ const API = ONLINE ? OnlineAPI : LocalAPI;
 /* ===== ESTADO DA APP ===== */
 const S = {
   view:"home", pos:null, acc:null, simulate:false, watchId:null, centered:false,
-  draft: store.get("rasto_draft") || { name:"", radius:25, points:[] },
+  draft: store.get("goodhunt_draft") || { name:"", radius:25, points:[] },
   game:null, lastTargetKey:null, boardCode:null, boardTimer:null, lockTimer:null, wakeLock:null, busy:false
 };
 let map, layers, meMarker, accCircle;
@@ -337,8 +337,8 @@ function renderHome(){
   $("#modeBanner").innerHTML = ONLINE
     ? "<b>Modo online.</b> Os jogos ficam no servidor e todos os telemóveis veem a mesma classificação."
     : "<b>Modo demo.</b> Tudo fica guardado neste dispositivo, por isso organizador e jogadores têm de usar o mesmo telemóvel. Liga o Supabase para jogar em grupo.";
-  $("#nick").value = store.get("rasto_nick") || $("#nick").value;
-  const sess = store.get("rasto_session"), mine = store.get("rasto_org_games") || [];
+  $("#nick").value = store.get("goodhunt_nick") || $("#nick").value;
+  const sess = store.get("goodhunt_session"), mine = store.get("goodhunt_org_games") || [];
   let html = "";
   if (sess) html += `<button class="btn ghost" data-act="resume"><span>Continuar jogo ${esc(sess.code)}</span><span>→</span></button>`;
   mine.slice(-3).reverse().forEach(g => {
@@ -351,23 +351,23 @@ $("#resume").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.act === "board") openBoard(b.dataset.code);
   if (b.dataset.act === "resume") {
-    const sess = store.get("rasto_session");
+    const sess = store.get("goodhunt_session");
     try { startPlay(await API.getState(sess.token)); }
-    catch(err) { store.del("rasto_session"); renderHome(); toast(err.message); }
+    catch(err) { store.del("goodhunt_session"); renderHome(); toast(err.message); }
   }
 });
-$("#nick").addEventListener("change", () => store.set("rasto_nick", $("#nick").value.trim()));
+$("#nick").addEventListener("change", () => store.set("goodhunt_nick", $("#nick").value.trim()));
 $("#orgBtn").addEventListener("click", () => { show("org"); renderOrg(); startGPS(); });
 $("#joinBtn").addEventListener("click", async () => {
   const nick = $("#nick").value.trim(), code = $("#joinCode").value.trim().toUpperCase();
   if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome primeiro."); }
   if (code.length !== 6) { $("#joinCode").focus(); return toast("O código tem 6 caracteres."); }
-  store.set("rasto_nick", nick);
+  store.set("goodhunt_nick", nick);
   try { startPlay(await API.joinGame(code, nick)); } catch(err) { toast(err.message); }
 });
 
 /* ===== ORGANIZADOR ===== */
-function saveDraft(){ store.set("rasto_draft", S.draft); }
+function saveDraft(){ store.set("goodhunt_draft", S.draft); }
 function renderOrg(){
   const d = S.draft;
   $("#topPanel").innerHTML = `
@@ -444,7 +444,7 @@ async function publish(){
   if (S.busy) return; S.busy = true;
   try {
     const d = S.draft, res = await API.createGame(d.name, d.radius, d.points);
-    const mine = store.get("rasto_org_games") || []; mine.push({ code:res.code, name:res.name, admin_token:res.admin_token }); store.set("rasto_org_games", mine);
+    const mine = store.get("goodhunt_org_games") || []; mine.push({ code:res.code, name:res.name, admin_token:res.admin_token }); store.set("goodhunt_org_games", mine);
     S.draft = { name:"", radius:d.radius, points:[] }; saveDraft();
     openSheet(`<div class="label">Jogo publicado</div><h2>${esc(res.name)}</h2>
       <p class="note" style="margin:0">Os jogadores entram com este código:</p>
@@ -460,7 +460,7 @@ async function publish(){
 /* ===== JOGADOR ===== */
 function startPlay(state){
   S.game = state; S.lastTargetKey = null;
-  store.set("rasto_session", { token:state.token, code:state.code });
+  store.set("goodhunt_session", { token:state.token, code:state.code });
   show("play"); startGPS(); keepAwake(); drawPlayMap();
   if (state.finished) showFinish(null);
 }
@@ -548,7 +548,7 @@ function showFinish(rank){
       <div><div class="label">Tempo</div><span class="big">${fmtDur(dur)}</span></div></div>
     <button class="btn flag" id="finBoard">Ver classificação</button>`);
   $("#finBoard").onclick = () => { closeSheet(); openBoard(g.code); };
-  store.del("rasto_session");
+  store.del("goodhunt_session");
 }
 
 /* ===== CLASSIFICAÇÃO ===== */

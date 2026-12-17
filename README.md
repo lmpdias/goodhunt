@@ -1,4 +1,4 @@
-# Rasto: protótipo de caça ao tesouro
+# GoodHunt: protótipo de caça ao tesouro
 
 Dois ficheiros fazem tudo: `index.html` (a app) e `supabase.sql` (o servidor).
 
@@ -15,7 +15,7 @@ O GPS do browser só funciona em HTTPS, por isso publica primeiro no GitHub Page
 
 ## 2. Jogar em grupo (modo online): já configurado
 
-- **Projeto Supabase**: `rasto`, região Paris, plano Free.
+- **Projeto Supabase**: `rasto` (nome antigo do projeto), região Paris, plano Free.
 - **Painel**: https://supabase.com/dashboard/project/owbfigwczmvgwrbrnhfy
 - **Ligação**: o bloco `CONFIG` do `index.html` já tem o URL e a chave pública. Assim que a app é aberta, arranca em modo online.
 - **Base de dados**: o conteúdo de `supabase.sql` já foi aplicado.
@@ -33,8 +33,8 @@ No plano Free, o Supabase pausa os projetos que passam uma semana sem atividade.
 
 ## 3. Publicação: já feita (GitHub Pages)
 
-- **App**: https://lmpdias.github.io/rasto/
-- **Código**: https://github.com/lmpdias/rasto
+- **App**: https://lmpdias.github.io/goodhunt/
+- **Código**: https://github.com/lmpdias/goodhunt
 
 Cada alteração enviada para o branch `main` atualiza a app em cerca de um minuto.
 
