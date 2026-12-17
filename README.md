@@ -2,6 +2,11 @@
 
 Dois ficheiros fazem tudo: `index.html` (a app) e `supabase.sql` (o servidor).
 
+O conceito e o estado do projeto estão em [docs/projeto.md](docs/projeto.md). As regras para agentes (Claude, Copilot) estão no [AGENTS.md](AGENTS.md).
+
+![Organizador](docs/prints/prints_organizador.png)
+![Jogador](docs/prints/prints_jogador.png)
+
 ## 1. Modo demo (opcional)
 
 Se apagares o URL e a chave do bloco `CONFIG`, a app arranca em modo demo: tudo fica guardado no próprio telemóvel. Serve para experimentar o fluxo completo de organizar, jogar e ver a classificação, mas organizador e jogadores têm de usar o mesmo aparelho.
@@ -10,7 +15,7 @@ O GPS do browser só funciona em HTTPS, por isso publica primeiro no GitHub Page
 
 ## 2. Jogar em grupo (modo online): já configurado
 
-- **Projeto Supabase**: `rasto`, na organização lmpdias@gmail.com, região Paris, plano Free.
+- **Projeto Supabase**: `rasto`, região Paris, plano Free.
 - **Painel**: https://supabase.com/dashboard/project/owbfigwczmvgwrbrnhfy
 - **Ligação**: o bloco `CONFIG` do `index.html` já tem o URL e a chave pública. Assim que a app é aberta, arranca em modo online.
 - **Base de dados**: o conteúdo de `supabase.sql` já foi aplicado.
