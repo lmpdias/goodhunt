@@ -1,4 +1,4 @@
--- Rasto: base de dados para o Supabase
+-- GoodHunt: base de dados para o Supabase
 -- Cola tudo no SQL Editor do Supabase e carrega em "Run".
 -- Os jogadores nunca leem as tabelas diretamente: só chamam as funções abaixo,
 -- que validam posição e resposta no servidor antes de revelar o posto seguinte.

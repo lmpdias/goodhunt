@@ -1,0 +1,36 @@
+# AGENTS.md: GoodHunt
+
+Regras para qualquer agente (Claude, Copilot ou outro) que trabalhe neste repositório.
+
+## O que é
+
+PWA de caça ao tesouro por GPS. O organizador marca postos num mapa e associa a cada um uma pergunta de escolha múltipla. O jogador só vê o posto atual; quando chega lá e acerta, o servidor revela o seguinte, até ao tesouro. A classificação ordena quem terminou primeiro, pela hora do servidor.
+
+O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/projeto.md). A instalação e a publicação estão no [README.md](README.md).
+
+## Estrutura
+
+| Ficheiro | Função |
+| :---- | :---- |
+| `index.html` | A app inteira: HTML, CSS e JavaScript num só ficheiro, sem build. Leaflet e Supabase JS vêm de CDN. |
+| `supabase.sql` | Tabelas e funções RPC do servidor. Tem de ser sempre igual ao que está aplicado no Supabase. |
+| `docs/projeto.md` | Conceito, viabilidade, estado e próximos passos. |
+| `docs/prints/` | Capturas de ecrã do organizador e do jogador. |
+
+## Regras
+
+- **Publicação:** o GitHub Pages serve o branch `main` a partir da raiz. O `index.html` tem de ficar na raiz, senão o link https://lmpdias.github.io/goodhunt/ deixa de funcionar. Cada merge no `main` publica em cerca de um minuto.
+- **Sem build:** nada de bundlers, frameworks nem `node_modules`. Se um dia for preciso, é uma decisão a tomar antes, não durante uma tarefa.
+- **Proteção contra batota:** o telemóvel nunca recebe as coordenadas de postos futuros nem a resposta certa. Toda a validação de distância e de resposta acontece nas funções do `supabase.sql`. Qualquer alteração tem de manter isto.
+- **Base de dados:** as tabelas não têm políticas RLS de propósito; a app só chama funções `security definer`. Uma função nova tem de ter `set search_path` e `grant execute` explícito para `anon`.
+- **Alterações ao `supabase.sql`:** escreve-as de forma a poderem correr outra vez sobre a base existente (`create or replace`, `if not exists`). Depois de aplicar no Supabase, confirma que o ficheiro e a base ficam iguais.
+- **Modo demo:** o objeto `API` no `index.html` tem duas implementações, online (Supabase) e demo (localStorage). Uma função nova no servidor precisa do equivalente no modo demo.
+- **Língua:** textos da app e documentação em português de Portugal. Nomes de menus de software em inglês.
+- **Interface:** tudo alinhado e espaçado de forma uniforme, com tamanhos e espaços em múltiplos de uma unidade de referência (só pontualmente metade dela). A CSS atual ainda não segue uma unidade; define-a no primeiro trabalho de interface e regista-a aqui. Antes de publicar, mede posições e centros na página.
+- **Custos:** só ferramentas e serviços gratuitos (Supabase Free, GitHub Pages, OpenStreetMap).
+
+## Testar
+
+- **Modo demo:** abre o `index.html` num servidor local (por exemplo `npx serve .`), apaga temporariamente o URL e a chave do bloco `CONFIG` e usa "Simular posição" para andar no mapa.
+- **Servidor:** testa as funções num Postgres local com o papel `anon` antes de aplicar no Supabase.
+- Não deixes jogos de teste no Supabase real. Se criares algum, apaga-o no fim.
