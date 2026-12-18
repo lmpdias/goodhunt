@@ -42,6 +42,9 @@ textarea{resize:vertical;min-height:72px}
 .btn{border:0;border-radius:var(--u);padding:calc(var(--u)*1.5) calc(var(--u)*2);font-weight:700;cursor:pointer;background:var(--ink);color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;gap:var(--u);min-height:calc(var(--u)*6)}
 .btn.flag{background:var(--flag);color:var(--flag-ink)}
 .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.rev-opt{flex-direction:column;align-items:flex-start;text-align:left;gap:calc(var(--u)/2);font-weight:400}
+.rev-opt b{font-weight:700}
+.rev-opt .note{margin:0}
 .btn.small{min-height:calc(var(--u)*5);padding:var(--u) calc(var(--u)*1.5);font-size:14px;border-radius:var(--u)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .row{display:flex;gap:10px;flex-wrap:wrap}
@@ -574,6 +577,7 @@ function renderOrg(){
     </div>
     <div class="row">
       <button class="btn ghost small" id="orgClear"${d.points.length ? "" : " disabled"}>Limpar</button>
+      <button class="btn ghost small" id="orgReverse"${d.points.length >= 2 ? "" : " disabled"}>Inverter</button>
       <button class="btn flag" id="orgPublish"${d.points.length >= 2 ? "" : " disabled"}>${d.editing ? "Guardar" : "Publicar jogo"}</button>
     </div>`;
   $("#orgBack").onclick = () => show("admin");
@@ -584,8 +588,28 @@ function renderOrg(){
       <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn" id="confirmClear" style="background:var(--bad);color:#fff">Apagar</button></div>`);
     $("#confirmClear").onclick = () => { d.points = []; saveDraft(); closeSheet(); renderOrg(); };
   };
+  $("#orgReverse").onclick = () => {
+    openSheet(`<div class="label">Inverter percurso</div><h2>Começar pelo último posto</h2>
+      ${REVERSE_MODES.map(m => `<button class="btn ghost rev-opt" data-mode="${m.id}"><b>${m.label}</b><span class="note">${m.note}</span></button>`).join("")}
+      <button class="btn ghost" onclick="closeSheet()">Cancelar</button>`);
+    document.querySelectorAll(".rev-opt").forEach(b => b.onclick = () => {
+      d.points = reversePoints(d.points, b.dataset.mode); saveDraft(); closeSheet(); renderOrg();
+      toast(d.editing ? "Percurso invertido. Carrega em Guardar para aplicar." : "Percurso invertido.");
+    });
+  };
   $("#orgPublish").onclick = d.editing ? saveEdit : publish;
   drawOrgMap();
+}
+/* Inverter o percurso. "order": os locais trocam de ordem e as perguntas ficam na mesma sequência
+   (a pergunta do 1.º posto passa para o local do antigo último). "all": cada pergunta vai com o seu posto. */
+const REVERSE_MODES = [
+  { id:"order", label:"Inverter sentido", note:"Os locais trocam de ordem; as perguntas ficam na mesma sequência. A pergunta do Posto 1 passa para o local do último posto." },
+  { id:"all",   label:"Inverter sentido e postos", note:"Os locais trocam de ordem e cada pergunta vai com o seu posto. A pergunta do Posto 1 continua no mesmo local." }
+];
+function reversePoints(points, mode){
+  const rev = points.slice().reverse();
+  if (mode === "all") return structuredClone(rev);
+  return points.map((p, i) => ({ ...structuredClone(p), lat:rev[i].lat, lng:rev[i].lng }));
 }
 function drawOrgMap(){
   layers.clearLayers();
@@ -716,11 +740,25 @@ $("#gamesList").addEventListener("click", async e => {
     openSheet(`<div class="label">Duplicar ${esc(code)}</div><h2>Nome da cópia</h2>
       <p class="note" style="margin:0">A cópia fica com os mesmos postos e perguntas, um código novo e nenhum jogador.</p>
       <div class="field"><label class="label" for="copyName">Nome</label><input id="copyName" value="${esc(g.name + " (cópia)")}"></div>
+      <div class="field"><label class="label" for="copyMode">Percurso</label>
+        <select id="copyMode"><option value="">Mesmo sentido</option>${REVERSE_MODES.map(m => `<option value="${m.id}">${m.label}</option>`).join("")}</select>
+        <p class="note" id="copyModeNote" style="margin:0"></p></div>
       <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn flag" id="copyGo">Duplicar</button></div>`);
     setTimeout(() => $("#copyName").select(), 50);
+    $("#copyMode").onchange = e => { $("#copyModeNote").textContent = (REVERSE_MODES.find(m => m.id === e.target.value) || {}).note || ""; };
     $("#copyGo").onclick = async () => {
-      try { const r = await API.adminCopy(adminPin(), code, $("#copyName").value); closeSheet(); toast(`Criado ${r.name} com o código ${r.code}.`); renderAdmin(); }
+      if (S.busy) return; S.busy = true;
+      const mode = $("#copyMode").value;
+      try {
+        const r = await API.adminCopy(adminPin(), code, $("#copyName").value);
+        if (mode) {   // inverte a cópia acabada de criar (sem jogadores), com as funções que já existem
+          const full = await API.adminGet(adminPin(), r.code);
+          await API.adminSave(adminPin(), r.code, full.name, full.radius, reversePoints(full.points, mode));
+        }
+        closeSheet(); toast(`Criado ${r.name} com o código ${r.code}${mode ? ", com o percurso invertido" : ""}.`); renderAdmin();
+      }
       catch(err) { closeSheet(); adminError(err); }
+      finally { S.busy = false; }
     };
   }
   if (b.dataset.act === "del") {
