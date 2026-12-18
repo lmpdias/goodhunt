@@ -192,10 +192,10 @@ a.btn{text-decoration:none}
     <h3 style="font-size:24px">Jogar</h3>
     <div class="field" id="gamePick" hidden><div class="label">Jogos a decorrer · toca para escolher</div><div class="picks" id="picks"></div></div>
     <div class="field"><label class="label" for="joinCode">Código do jogo</label><input id="joinCode" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
-    <div class="field" id="teamPickF"><label class="label" for="teamIn">Equipa · código ou nome</label>
-      <input id="teamIn" maxlength="30" autocomplete="off" placeholder="Ex.: V5VH ou Lobos Valentes">
+    <div class="field" id="teamPickF"><label class="label" for="teamIn">Código da equipa</label>
+      <input id="teamIn" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="Ex.: V5VH" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700">
       <div class="row2"><button type="button" class="btn ghost" id="teamJoinBtn" data-ic="users">Juntar-me</button><button type="button" class="btn" id="teamNewBtn" data-ic="plus">Criar equipa</button></div>
-      <p class="note" style="margin:0">Já tens equipa? Escreve o código ou o nome e carrega em Juntar-me. Se não, carrega em Criar equipa.</p></div>
+      <p class="note" style="margin:0">Já tens equipa? Pede o código a um colega, escreve-o e carrega em Juntar-me. Se não, carrega em Criar equipa.</p></div>
     <div class="stack" id="teamOkF" hidden>
       <div class="field" id="teamNameF"><label class="label" for="teamNameIn">Nome da equipa</label>
         <div class="inrow"><input id="teamNameIn" maxlength="30" autocomplete="off"><button type="button" class="btn ghost" id="teamRenameBtn" aria-label="Guardar o nome da equipa" data-ic="check">OK</button></div></div>
@@ -256,7 +256,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.23.0";
+const APP_VERSION = "1.24.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -440,11 +440,11 @@ const LocalAPI = (() => {
       return { team_code:rec, name, members:[], finished:false };
     },
     async findTeam(code, team){
-      const c = (code||"").trim().toUpperCase(), x = (team||"").trim();
-      if (!x) throw new Error("Escreve o código ou o nome da equipa");
-      const pls = Object.values(db().players).filter(p => p.code === c);
-      const pl = pls.find(p => p.recovery === x.toUpperCase()) || pls.filter(p => !p.finished_at && p.nickname.toLowerCase() === x.toLowerCase()).sort((a,b) => b.started_at.localeCompare(a.started_at))[0];
-      if (!pl) throw new Error("Não encontrei essa equipa neste jogo. Confirma o código ou o nome.");
+      const c = (code||"").trim().toUpperCase(), x = (team||"").trim().toUpperCase();
+      if (!x) throw new Error("Escreve o código da equipa");
+      // Só pelo código: o nome não chega para entrar numa equipa
+      const pl = Object.values(db().players).filter(p => p.code === c && p.recovery === x).sort((a,b) => b.started_at.localeCompare(a.started_at))[0];
+      if (!pl) throw new Error("Não encontrei esse código de equipa neste jogo. Confirma-o com a tua equipa.");
       return { team_code:pl.recovery, name:pl.nickname, finished:!!pl.finished_at, members:teamMembers(pl).map(m => m.name) };
     },
     async renameTeam(code, teamCode, name){
@@ -737,7 +737,7 @@ $("#resume").addEventListener("click", async e => {
     try { if (!await resumeGame(sess.code, sess.token)) toast("Esse jogo já não existe no servidor."); } catch(err) {}
   }
 });
-/* Equipa: juntar-se a uma (pelo código ou pelo nome) ou criar uma nova, que recebe logo código e
+/* Equipa: juntar-se a uma (só pelo código) ou criar uma nova, que recebe logo código e
    nome aleatórios. Depois de escolhida a equipa, o jogador escreve o seu nome e entra. */
 function setTeam(t, created){
   S.team = t ? { ...t, created:!!created } : null;
@@ -759,7 +759,7 @@ function needGame(){
 $("#teamJoinBtn").addEventListener("click", async () => {
   if (!needGame()) return;
   const x = $("#teamIn").value.trim();
-  if (!x) { $("#teamIn").focus(); return toast("Escreve o código ou o nome da equipa, ou carrega em Criar equipa."); }
+  if (!x) { $("#teamIn").focus(); return toast("Escreve o código da equipa, ou carrega em Criar equipa."); }
   try { setTeam(await API.findTeam(gameCode(), x), false); } catch(err) { $("#teamIn").focus(); toast(err.message); }
 });
 $("#teamIn").addEventListener("keydown", e => { if (e.key === "Enter") $("#teamJoinBtn").click(); });
