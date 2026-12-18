@@ -126,14 +126,13 @@ tr.done td.pos{color:var(--flag)}
 .game-head h3{font-size:24px;overflow-wrap:anywhere}
 .game-code{font-family:var(--display);font-weight:800;font-size:24px;line-height:1.05;letter-spacing:.08em;color:var(--flag)}
 .game-meta{font-size:14px;color:var(--muted);margin-top:calc(var(--u)/2)}
-.game-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--u)}
-.game-actions .btn{min-height:calc(var(--u)*5);padding:calc(var(--u)/2) var(--u);font-size:14px;border-radius:var(--u)}
+/* Ações de cada jogo numa só linha: quatro botões iguais, texto curto por baixo do ícone, e o Apagar só com ícone. */
+.game-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) calc(var(--u)*7);gap:var(--u)}
+.game-actions .btn{min-height:calc(var(--u)*7);padding:var(--u) calc(var(--u)/2);font-size:12px;line-height:1.25;border-radius:var(--u);flex-direction:column;gap:calc(var(--u)/2);white-space:nowrap}
+.game-actions .del{padding:0}
 .game-actions .del{color:var(--bad)}
-@media (min-width:480px){.game-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pin{font-family:var(--display);font-weight:800;font-size:32px;letter-spacing:.4em;text-align:center;padding:var(--u)}
 a.btn{text-decoration:none}
-.game-actions .track{grid-column:1/-1}
-@media (min-width:480px){.game-actions .track{grid-column:auto}}
 .ctl.done .f{background:linear-gradient(135deg,#fff 50%,var(--ok) 50%)}
 .ctl.done .n{background:var(--ok)}
 .team{display:flex;flex-direction:column;align-items:center}
@@ -731,11 +730,11 @@ async function renderAdmin(){
           <div class="game-code">${esc(g.code)}</div>
         </div>
         <div class="game-actions">
-          <button class="btn flag track" data-act="track" data-code="${esc(g.code)}">${ic("track")}Acompanhar</button>
+          <button class="btn flag track" data-act="track" data-code="${esc(g.code)}" title="Acompanhar ao vivo">${ic("track")}Ao vivo</button>
           <button class="btn ghost" data-act="edit" data-code="${esc(g.code)}">${ic("edit")}Editar</button>
           <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">${ic("copy")}Duplicar</button>
-          <button class="btn ghost" data-act="board" data-code="${esc(g.code)}">${ic("trophy")}Classificação</button>
-          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}">${ic("trash")}Apagar</button>
+          <button class="btn ghost" data-act="board" data-code="${esc(g.code)}" title="Classificação">${ic("trophy")}Ranking</button>
+          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}" aria-label="Apagar jogo" title="Apagar jogo">${ic("trash")}</button>
         </div>
       </div>`).join("") : `<p class="note">Ainda não há jogos. Cria o primeiro.</p>`;
   } catch(err) { $("#gamesList").innerHTML = ""; adminError(err); }
