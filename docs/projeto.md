@@ -38,6 +38,7 @@ A plataforma central regista quem termina primeiro.
 - **App testada**: a app foi testada de ponta a ponta num telemóvel simulado.
 - **Servidor online**: o projeto Supabase `rasto` (nome antigo, Paris, plano Free) foi criado e configurado em 15.10.2026. Um jogo de teste correu no servidor real e as tabelas estão fechadas ao público. A app já está ligada a este projeto.
 - **App publicada**: está em https://lmpdias.github.io/goodhunt/ e o código em https://github.com/lmpdias/goodhunt. Em 15.10.2026 correu um jogo completo a partir da app publicada contra o Supabase real, e o mapa OpenStreetMap carrega.
+- **Retomar um jogo (18.12.2026)**: o progresso fica no servidor e o telemóvel guarda a chave de cada jogo. Ao abrir a app a meio de um jogo, vai direto ao mapa. Voltar a entrar com o mesmo código retoma o jogo em vez de criar outro jogador. Sem rede, a chave não se apaga. Cada jogador recebe um código de recuperação de 4 caracteres que, com o nome e o código do jogo, retoma o jogo noutro telemóvel ou browser.
 - **Por testar**: o GPS real num telemóvel, no terreno.
 - **Ficou por fazer no protótipo**: a função `admin_game` existe no servidor e no cliente, mas nenhum ecrã a usa, por isso o organizador não consegue reabrir nem editar um jogo publicado. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" está visível para todos os jogadores.
 
