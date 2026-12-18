@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.15.0 | 18/12/2026 | Ecrã inicial sem os atalhos de classificação dos jogos do organizador: estão todos na área do organizador. |
 | 1.14.0 | 18/12/2026 | Versão e data no rodapé do ecrã inicial, com aviso quando há uma versão nova publicada. |
 | 1.13.0 | 18/12/2026 | Editor de postos só fecha pelos botões e pergunta se grava. |
 | 1.12.0 | 18/12/2026 | Pontos definidos em cada posto. |
