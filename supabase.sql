@@ -99,6 +99,9 @@ create table if not exists members (
   last_seen timestamptz
 );
 create index if not exists members_player_id on members (player_id);
+-- Equipa criada com "Criar equipa" mas onde ainda ninguém entrou: não aparece na classificação
+-- nem no Ao vivo, e o tempo só começa a contar quando entra o primeiro jogador
+alter table players add column if not exists pending boolean not null default false;
 -- Que jogador da equipa acertou cada posto (vazio nas equipas sem jogadores registados)
 alter table solves add column if not exists member_id uuid references members(id) on delete set null;
 
@@ -301,11 +304,83 @@ begin
   where g.code = upper(trim(p_code)) and p.recovery = upper(trim(p_team_code))
   order by p.started_at desc limit 1;
   if not found then raise exception 'Código de equipa errado'; end if;
+  if pl.pending then   -- primeiro jogador de uma equipa criada com "Criar equipa": o tempo começa agora
+    update players set pending = false, started_at = now() where id = pl.id returning * into pl;
+  end if;
   select * into m from members where player_id = pl.id and lower(name) = lower(left(trim(p_player), 30));
   if not found then
     insert into members (player_id, name) values (pl.id, left(trim(p_player), 30)) returning * into m;
   end if;
   return _state(pl) || _me(m.token);
+end $$;
+
+-- Nome aleatório para uma equipa nova, diferente das que estão a jogar neste jogo
+create or replace function _team_name(p_game uuid)
+returns text language plpgsql volatile set search_path = public as $$
+declare
+  animals constant text[] := array['Lobos','Linces','Falcões','Ursos','Texugos','Golfinhos',
+                                   'Esquilos','Mochos','Javalis','Corvos','Veados','Castores'];
+  adjs    constant text[] := array['Valentes','Velozes','Atentos','Curiosos','Audazes','Sagazes',
+                                   'Destemidos','Astutos','Ágeis','Incansáveis','Matreiros','Bravos'];
+  n text;
+begin
+  for i in 1..50 loop
+    n := animals[1 + floor(random() * array_length(animals, 1))::int] || ' ' ||
+         adjs[1 + floor(random() * array_length(adjs, 1))::int];
+    if not exists (select 1 from players where game_id = p_game and finished_at is null
+                   and lower(nickname) = lower(n)) then return n; end if;
+  end loop;
+  return n || ' ' || (10 + floor(random() * 90))::int;
+end $$;
+
+-- "Criar equipa": cria logo a equipa com código e nome aleatórios. O nome pode mudar-se
+-- com rename_team; a equipa só conta quando o primeiro jogador entra (join_team).
+create or replace function new_team(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare g games; pl players; c text;
+begin
+  select * into g from games where code = upper(trim(p_code));
+  if not found then raise exception 'Código de jogo não encontrado'; end if;
+  loop
+    c := _recovery_code();
+    exit when not exists (select 1 from players where game_id = g.id and recovery = c);
+  end loop;
+  insert into players (game_id, nickname, recovery, pending) values (g.id, _team_name(g.id), c, true)
+  returning * into pl;
+  return jsonb_build_object('team_code', pl.recovery, 'name', pl.nickname, 'members', '[]'::jsonb, 'finished', false);
+end $$;
+
+-- "Juntar-me": procura a equipa pelo código (qualquer) ou pelo nome (das que estão a jogar)
+create or replace function find_team(p_code text, p_team text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare pl players; x text := trim(coalesce(p_team, ''));
+begin
+  if x = '' then raise exception 'Escreve o código ou o nome da equipa'; end if;
+  select p.* into pl from players p join games g on g.id = p.game_id
+  where g.code = upper(trim(p_code))
+    and (p.recovery = upper(x) or (p.finished_at is null and lower(p.nickname) = lower(x)))
+  order by (p.recovery = upper(x)) desc, p.started_at desc limit 1;
+  if not found then raise exception 'Não encontrei essa equipa neste jogo. Confirma o código ou o nome.'; end if;
+  return jsonb_build_object('team_code', pl.recovery, 'name', pl.nickname, 'finished', pl.finished_at is not null,
+    'members', coalesce((select jsonb_agg(m.name order by m.joined_at) from members m where m.player_id = pl.id), '[]'::jsonb));
+end $$;
+
+-- Mudar o nome da equipa (precisa do código da equipa)
+create or replace function rename_team(p_code text, p_team_code text, p_name text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare pl players; n text := left(trim(coalesce(p_name, '')), 30);
+begin
+  if n = '' then raise exception 'Escreve o nome da equipa'; end if;
+  select p.* into pl from players p join games g on g.id = p.game_id
+  where g.code = upper(trim(p_code)) and p.recovery = upper(trim(p_team_code))
+  order by p.started_at desc limit 1;
+  if not found then raise exception 'Código de equipa errado'; end if;
+  if exists (select 1 from players where game_id = pl.game_id and id <> pl.id and finished_at is null
+             and lower(nickname) = lower(n)) then
+    raise exception 'Já há uma equipa com esse nome a jogar. Escolhe outro.';
+  end if;
+  update players set nickname = n where id = pl.id returning * into pl;
+  return jsonb_build_object('team_code', pl.recovery, 'name', pl.nickname);
 end $$;
 
 -- O jogador diz "cheguei": o servidor mede a distância e só então mostra a pergunta
@@ -426,7 +501,7 @@ returns jsonb language sql security definer set search_path = public as $$
                  left join attempts a on a.player_id = p.id and a.seq = s.n
                  where s.n <= p.step or a.player_id is not null), '[]'::jsonb))
              order by p.finished_at asc nulls last, p.step desc, p.started_at asc)
-      from players p where p.game_id = g.id), '[]'::jsonb))
+      from players p where p.game_id = g.id and not p.pending), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code))
 $$;
 
@@ -505,7 +580,7 @@ begin
              'code', g.code, 'name', g.name, 'radius', g.radius_m, 'created_at', g.created_at,
              'listed', g.listed, 'simulate', g.allow_simulate,
              'points',   (select count(*) from points  where game_id = g.id),
-             'players',  (select count(*) from players where game_id = g.id),
+             'players',  (select count(*) from players where game_id = g.id and not pending),
              'finished', (select count(*) from players where game_id = g.id and finished_at is not null))
            order by g.created_at desc)
     from games g), '[]'::jsonb));
@@ -520,7 +595,7 @@ begin
   if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
   return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'listed', g.listed,
     'simulate', g.allow_simulate,
-    'players', (select count(*) from players where game_id = g.id),
+    'players', (select count(*) from players where game_id = g.id and not pending),
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
         'options', p.options, 'correct', p.correct,
@@ -592,7 +667,7 @@ begin
         'started_at', pl.started_at, 'finished_at', pl.finished_at,
         'lat', pl.last_lat, 'lng', pl.last_lng, 'acc', pl.last_acc, 'last_seen', pl.last_seen)
         order by pl.finished_at asc nulls last, pl.step desc, pl.started_at)
-      from players pl where pl.game_id = g.id), '[]'::jsonb));
+      from players pl where pl.game_id = g.id and not pl.pending), '[]'::jsonb));
 end $$;
 
 -- Mostra ou esconde o jogo na lista do ecrã inicial
@@ -641,7 +716,7 @@ end $$;
 revoke all on function _state(players) from public, anon, authenticated;
 revoke all on function _dist_m(float8, float8, float8, float8) from public, anon, authenticated;
 revoke all on function _recovery_code() from public, anon, authenticated;
-revoke all on function _team_id(uuid), _me(uuid) from public, anon, authenticated;
+revoke all on function _team_id(uuid), _me(uuid), _team_name(uuid) from public, anon, authenticated;
 revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
   from public, anon, authenticated;
 revoke all on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
@@ -653,7 +728,8 @@ revoke all on function create_game(text, int, jsonb), join_game(text, text), get
   report_position(uuid, float8, float8, float8),
   admin_set_listed(text, text, boolean), list_games(),
   admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int),
-  create_team(text, text, text), join_team(text, text, text) from public;
+  create_team(text, text, text), join_team(text, text, text),
+  new_team(text), find_team(text, text), rename_team(text, text, text) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
   leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
@@ -663,4 +739,5 @@ grant execute on function create_game(text, int, jsonb), join_game(text, text), 
   report_position(uuid, float8, float8, float8),
   admin_set_listed(text, text, boolean), list_games(),
   admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int),
-  create_team(text, text, text), join_team(text, text, text) to anon, authenticated;
+  create_team(text, text, text), join_team(text, text, text),
+  new_team(text), find_team(text, text), rename_team(text, text, text) to anon, authenticated;

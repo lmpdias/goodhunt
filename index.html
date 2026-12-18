@@ -65,6 +65,11 @@ textarea{resize:vertical;min-height:72px}
 .pick .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .pick .c{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.08em;color:var(--flag)}
 .pick[aria-pressed=true]{border-color:var(--flag);box-shadow:0 0 0 1px var(--flag)}
+.row2{display:flex;gap:var(--u)}
+.row2>.btn{flex:1 1 0;min-width:0}
+.inrow{display:flex;gap:var(--u);align-items:stretch}
+.inrow>input{flex:1 1 auto}
+.inrow>.btn{flex:none}
 .seg{display:flex;gap:var(--u)}
 .seg button{flex:1 1 0;min-height:calc(var(--u)*6);padding:var(--u);border:1.5px solid var(--line);border-radius:var(--u);background:var(--surface);color:var(--ink);font:600 15px/1.2 var(--body);cursor:pointer}
 .seg button[aria-pressed=true]{border-color:var(--flag);box-shadow:0 0 0 1px var(--flag);color:var(--flag)}
@@ -187,14 +192,17 @@ a.btn{text-decoration:none}
     <h3 style="font-size:24px">Jogar</h3>
     <div class="field" id="gamePick" hidden><div class="label">Jogos a decorrer · toca para escolher</div><div class="picks" id="picks"></div></div>
     <div class="field"><label class="label" for="joinCode">Código do jogo</label><input id="joinCode" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
-    <div class="field"><div class="label" id="teamModeL">Equipa</div>
-      <div class="seg" id="teamMode" role="group" aria-labelledby="teamModeL"><button type="button" data-m="new" aria-pressed="false">Criar equipa</button><button type="button" data-m="join" aria-pressed="false">Juntar-me a uma</button></div></div>
-    <div class="field" id="teamNewF" hidden><label class="label" for="teamName">Nome da equipa</label><input id="teamName" maxlength="30" placeholder="Ex.: Equipa Lobo"></div>
-    <div class="field" id="teamJoinF" hidden><label class="label" for="teamCode">Código da equipa</label><input id="teamCode" maxlength="4" autocapitalize="characters" placeholder="Ex.: V5VH" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700">
-      <p class="note" style="margin:0">Pede-o a quem criou a equipa. Também serve para voltares ao jogo noutro telemóvel: usa o mesmo nome.</p></div>
-    <div class="stack" id="playerF" hidden>
-      <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Ana"></div>
-      <button class="btn flag" id="joinBtn" data-ic="play">Entrar no jogo</button>
+    <div class="field" id="teamPickF"><label class="label" for="teamIn">Equipa · código ou nome</label>
+      <input id="teamIn" maxlength="30" autocomplete="off" placeholder="Ex.: V5VH ou Lobos Valentes">
+      <div class="row2"><button type="button" class="btn ghost" id="teamJoinBtn" data-ic="users">Juntar-me</button><button type="button" class="btn" id="teamNewBtn" data-ic="plus">Criar equipa</button></div>
+      <p class="note" style="margin:0">Já tens equipa? Escreve o código ou o nome e carrega em Juntar-me. Se não, carrega em Criar equipa.</p></div>
+    <div class="stack" id="teamOkF" hidden>
+      <div class="field" id="teamNameF"><label class="label" for="teamNameIn">Nome da equipa</label>
+        <div class="inrow"><input id="teamNameIn" maxlength="30" autocomplete="off"><button type="button" class="btn ghost" id="teamRenameBtn" aria-label="Guardar o nome da equipa" data-ic="check">OK</button></div></div>
+      <p class="note" style="margin:0" id="teamInfo"></p>
+      <button type="button" class="linkbtn" id="teamChange">Escolher outra equipa</button>
+      <div class="field"><label class="label" for="nick">O teu nome</label>
+        <div class="inrow"><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Ana"><button class="btn flag" id="joinBtn" data-ic="play">Entrar</button></div></div>
     </div>
   </div>
   <div class="card">
@@ -248,7 +256,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.21.0";
+const APP_VERSION = "1.22.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -270,6 +278,7 @@ const ICONS = {
   login:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/>',
   logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
   trophy:'<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v1a4 4 0 0 1-3 4M7 5H4v1a4 4 0 0 0 3 4"/>',
   track:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   edit:'<path d="M16 3l5 5L8 21H3v-5z"/><path d="m13 6 5 5"/>',
@@ -333,6 +342,9 @@ const OnlineAPI = {
   joinGame:   (code, nick) => rpc("join_game", { p_code:code, p_nickname:nick }),
   createTeam: (code, team, nick) => rpc("create_team", { p_code:code, p_team:team, p_player:nick }),
   joinTeam:   (code, teamCode, nick) => rpc("join_team", { p_code:code, p_team_code:teamCode, p_player:nick }),
+  newTeam:    (code) => rpc("new_team", { p_code:code }),
+  findTeam:   (code, team) => rpc("find_team", { p_code:code, p_team:team }),
+  renameTeam: (code, teamCode, name) => rpc("rename_team", { p_code:code, p_team_code:teamCode, p_name:name }),
   getState:   (token) => rpc("get_state", { p_token:token }),
   checkIn:    (token, lat, lng) => rpc("check_in", { p_token:token, p_lat:lat, p_lng:lng }),
   openHint:   (token, lat, lng, seq) => rpc("open_hint", { p_token:token, p_lat:lat, p_lng:lng, p_seq:seq ?? null }),
@@ -414,11 +426,41 @@ const LocalAPI = (() => {
       const m = { token:uid(), team:pl.token, name:nick, joined_at:now() };
       db().players[pl.token] = pl; db().members[m.token] = m; save(); return state(pl, m.token);
     },
+    async newTeam(code){
+      const g = db().games[(code||"").trim().toUpperCase()];
+      if (!g) throw new Error("Código de jogo não encontrado");
+      const pls = Object.values(db().players).filter(p => p.code === g.code);
+      let rec; do rec = codeN(4); while (pls.some(p => p.recovery === rec));
+      const A = ["Lobos","Linces","Falcões","Ursos","Texugos","Golfinhos","Esquilos","Mochos","Javalis","Corvos","Veados","Castores"],
+            B = ["Valentes","Velozes","Atentos","Curiosos","Audazes","Sagazes","Destemidos","Astutos","Ágeis","Incansáveis","Matreiros","Bravos"];
+      const pick = a => a[Math.floor(Math.random() * a.length)];
+      let name; for (let i = 0; i < 50; i++) { name = pick(A) + " " + pick(B); if (!pls.some(p => !p.finished_at && p.nickname.toLowerCase() === name.toLowerCase())) break; }
+      const pl = { token:uid(), code:g.code, nickname:name, step:0, wrong_count:0, score:0, locked_until:null, started_at:now(), finished_at:null, recovery:rec, pending:true };
+      db().players[pl.token] = pl; save();
+      return { team_code:rec, name, members:[], finished:false };
+    },
+    async findTeam(code, team){
+      const c = (code||"").trim().toUpperCase(), x = (team||"").trim();
+      if (!x) throw new Error("Escreve o código ou o nome da equipa");
+      const pls = Object.values(db().players).filter(p => p.code === c);
+      const pl = pls.find(p => p.recovery === x.toUpperCase()) || pls.filter(p => !p.finished_at && p.nickname.toLowerCase() === x.toLowerCase()).sort((a,b) => b.started_at.localeCompare(a.started_at))[0];
+      if (!pl) throw new Error("Não encontrei essa equipa neste jogo. Confirma o código ou o nome.");
+      return { team_code:pl.recovery, name:pl.nickname, finished:!!pl.finished_at, members:teamMembers(pl).map(m => m.name) };
+    },
+    async renameTeam(code, teamCode, name){
+      const n = (name||"").trim().slice(0,30); if (!n) throw new Error("Escreve o nome da equipa");
+      const c = (code||"").trim().toUpperCase(), pls = Object.values(db().players).filter(p => p.code === c);
+      const pl = pls.find(p => p.recovery === (teamCode||"").trim().toUpperCase());
+      if (!pl) throw new Error("Código de equipa errado");
+      if (pls.some(p => p !== pl && !p.finished_at && p.nickname.toLowerCase() === n.toLowerCase())) throw new Error("Já há uma equipa com esse nome a jogar. Escolhe outro.");
+      pl.nickname = n; save(); return { team_code:pl.recovery, name:n };
+    },
     async joinTeam(code, teamCode, nick){
       nick = (nick||"").trim().slice(0,30); if (!nick) throw new Error("Indica o teu nome");
       const c = (code||"").trim().toUpperCase(), r = (teamCode||"").trim().toUpperCase();
       const pl = Object.values(db().players).filter(p => p.code === c && p.recovery === r).sort((a,b) => b.started_at.localeCompare(a.started_at))[0];
       if (!pl) throw new Error("Código de equipa errado");
+      if (pl.pending) { pl.pending = false; pl.started_at = now(); save(); }
       let m = teamMembers(pl).find(x => x.name.toLowerCase() === nick.toLowerCase());
       if (!m) { m = { token:uid(), team:pl.token, name:nick, joined_at:now() }; db().members[m.token] = m; save(); }
       return state(pl, m.token);
@@ -475,7 +517,7 @@ const LocalAPI = (() => {
     },
     async leaderboard(code){
       const g = db().games[(code||"").trim().toUpperCase()]; if (!g) return null;
-      const players = Object.values(db().players).filter(p => p.code === g.code)
+      const players = Object.values(db().players).filter(p => p.code === g.code && !p.pending)
         .map(p => ({ nickname:p.nickname, step:p.step, wrong:p.wrong_count, score:p.score ?? 0, started_at:p.started_at, finished_at:p.finished_at,
           members:teamMembers(p).map(x => x.name),
           postos:Array.from({ length:Math.min(p.step + 1, g.points.length) }, (_, i) => i + 1)
@@ -493,7 +535,7 @@ const LocalAPI = (() => {
     async adminLogin(pin){ checkPin(pin); return { ok:true }; },
     async adminList(pin){
       checkPin(pin);
-      const pls = Object.values(db().players);
+      const pls = Object.values(db().players).filter(p => !p.pending);
       return Object.values(db().games).map(g => ({ code:g.code, name:g.name, radius:g.radius, created_at:g.created_at || null, listed:g.listed !== false, simulate:g.allow_simulate === true,
         points:g.points.length, players:pls.filter(p => p.code === g.code).length,
         finished:pls.filter(p => p.code === g.code && p.finished_at).length }))
@@ -502,7 +544,7 @@ const LocalAPI = (() => {
     async adminGet(pin, code){
       checkPin(pin); const g = game(code);
       return { code:g.code, name:g.name, radius:g.radius, listed:g.listed !== false, simulate:g.allow_simulate === true, points:structuredClone(g.points),
-        players:Object.values(db().players).filter(p => p.code === g.code).length };
+        players:Object.values(db().players).filter(p => p.code === g.code && !p.pending).length };
     },
     async adminSave(pin, code, name, radius, points){
       checkPin(pin); const g = game(code);
@@ -533,7 +575,7 @@ const LocalAPI = (() => {
     },
     async adminTrack(pin, code){
       checkPin(pin); const g = game(code);
-      const pls = Object.values(db().players).filter(p => p.code === g.code);
+      const pls = Object.values(db().players).filter(p => p.code === g.code && !p.pending);
       return { code:g.code, name:g.name, radius:g.radius, now:now(),
         points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
           solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1], by:(x.solvedBy && x.solvedBy[i+1]) || null }))
@@ -663,7 +705,8 @@ function markPick(){
 $("#picks").addEventListener("click", e => {
   const b = e.target.closest(".pick"); if (!b) return;
   $("#joinCode").value = b.dataset.code; markPick();
-  $("#teamMode").scrollIntoView({ block:"nearest", behavior:"smooth" });
+  if (S.team) setTeam(null);
+  $("#teamPickF").scrollIntoView({ block:"nearest", behavior:"smooth" });
 });
 $("#joinCode").addEventListener("input", markPick);
 /* Retomar: o progresso está no servidor; o telemóvel guarda só a chave do jogador de cada jogo */
@@ -694,45 +737,61 @@ $("#resume").addEventListener("click", async e => {
     try { if (!await resumeGame(sess.code, sess.token)) toast("Esse jogo já não existe no servidor."); } catch(err) {}
   }
 });
-// Criar equipa ou juntar-se a uma com o código da equipa
-function setTeamMode(m){
-  S.teamMode = m;
-  document.querySelectorAll("#teamMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === m)));
-  $("#teamNewF").hidden = m !== "new"; $("#teamJoinF").hidden = m !== "join"; $("#playerF").hidden = !m;
+/* Equipa: juntar-se a uma (pelo código ou pelo nome) ou criar uma nova, que recebe logo código e
+   nome aleatórios. Depois de escolhida a equipa, o jogador escreve o seu nome e entra. */
+function setTeam(t, created){
+  S.team = t ? { ...t, created:!!created } : null;
+  $("#teamPickF").hidden = !!t; $("#teamOkF").hidden = !t;
+  if (!t) return;
+  $("#teamNameF").hidden = !created;
+  $("#teamNameIn").value = t.name;
+  const ms = t.members || [];
+  $("#teamInfo").innerHTML = created
+    ? `Código da equipa <b>${esc(t.team_code)}</b> · dá-o aos colegas para se juntarem. Podes mudar o nome e carregar em OK.`
+    : `Equipa <b>${esc(t.name)}</b> · código <b>${esc(t.team_code)}</b>${ms.length ? ` · já estão: ${ms.map(esc).join(", ")}` : ""}${t.finished ? " · esta equipa já terminou o jogo" : ""}`;
+  $("#nick").focus();
 }
-$("#teamMode").addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (b) { setTeamMode(b.dataset.m); (b.dataset.m === "new" ? $("#teamName") : $("#teamCode")).focus(); } });
+const gameCode = () => $("#joinCode").value.trim().toUpperCase();
+function needGame(){
+  if (gameCode().length === 6) return true;
+  $("#joinCode").focus(); toast("Escolhe um jogo da lista ou escreve o código do jogo (6 caracteres)."); return false;
+}
+$("#teamJoinBtn").addEventListener("click", async () => {
+  if (!needGame()) return;
+  const x = $("#teamIn").value.trim();
+  if (!x) { $("#teamIn").focus(); return toast("Escreve o código ou o nome da equipa, ou carrega em Criar equipa."); }
+  try { setTeam(await API.findTeam(gameCode(), x), false); } catch(err) { $("#teamIn").focus(); toast(err.message); }
+});
+$("#teamIn").addEventListener("keydown", e => { if (e.key === "Enter") $("#teamJoinBtn").click(); });
+$("#teamNewBtn").addEventListener("click", async () => {
+  if (!needGame()) return;
+  try { setTeam(await API.newTeam(gameCode()), true); } catch(err) { toast(err.message); }
+});
+// Guarda o nome da equipa se o jogador o mudou. Devolve false se o servidor recusou.
+async function saveTeamName(){
+  const n = $("#teamNameIn").value.trim();
+  if (!S.team?.created || n === S.team.name) return true;
+  if (!n) { $("#teamNameIn").focus(); toast("Escreve o nome da equipa."); return false; }
+  try { const r = await API.renameTeam(gameCode(), S.team.team_code, n); S.team.name = r.name; $("#teamNameIn").value = r.name; return true; }
+  catch(err) { $("#teamNameIn").focus(); toast(err.message); return false; }
+}
+$("#teamRenameBtn").addEventListener("click", async () => { if (await saveTeamName()) { toast(`A equipa chama-se ${S.team.name}.`); $("#nick").focus(); } });
+$("#teamNameIn").addEventListener("keydown", e => { if (e.key === "Enter") $("#teamRenameBtn").click(); });
+$("#teamChange").addEventListener("click", () => { setTeam(null); $("#teamIn").focus(); });
+$("#joinCode").addEventListener("input", () => { if (S.team) setTeam(null); });
+$("#nick").addEventListener("keydown", e => { if (e.key === "Enter") $("#joinBtn").click(); });
 $("#nick").addEventListener("change", () => store.set("goodhunt_nick", $("#nick").value.trim()));
 $("#joinBtn").addEventListener("click", async () => {
-  const nick = $("#nick").value.trim(), code = $("#joinCode").value.trim().toUpperCase();
-  if (code.length !== 6) { $("#joinCode").focus(); return toast("Escolhe um jogo da lista ou escreve o código do jogo (6 caracteres)."); }
-  if (S.teamMode === "new" && !$("#teamName").value.trim()) { $("#teamName").focus(); return toast("Escreve o nome da equipa."); }
-  if (S.teamMode === "join" && $("#teamCode").value.trim().length !== 4) { $("#teamCode").focus(); return toast("O código da equipa tem 4 caracteres."); }
+  if (!needGame() || !S.team) return;
+  const nick = $("#nick").value.trim();
   if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome."); }
   store.set("goodhunt_nick", nick);
-  // Se este telemóvel está a meio deste jogo, retoma; se já o terminou, começa um jogo novo
-  const token = savedTokens()[code];
-  if (token) {
-    try {
-      const st = await API.getState(token);
-      if (!st.finished) { startPlay(st); return toast("Retomaste o teu jogo."); }
-      forgetToken(code);
-    } catch(err) {
-      if (!isUnknownPlayer(err)) return toast("Sem ligação ao servidor. O teu progresso está guardado: tenta outra vez daqui a pouco.", 5000);
-      forgetToken(code);
-    }
-  }
+  if (!await saveTeamName()) return;
   try {
-    if (S.teamMode === "join") {
-      const tc = $("#teamCode").value.trim().toUpperCase();
-      if (tc.length !== 4) { $("#teamCode").focus(); return toast("O código da equipa tem 4 caracteres."); }
-      const st = await API.joinTeam(code, tc, nick); startPlay(st);
-      toast(`Estás na equipa ${st.nickname}.`);
-    } else {
-      const team = $("#teamName").value.trim();
-      if (!team) { $("#teamName").focus(); return toast("Escreve o nome da equipa."); }
-      const st = await API.createTeam(code, team, nick); startPlay(st);
-      toast(`Equipa criada. O código da equipa é ${st.recovery}: dá-o aos colegas para se juntarem.`, 7000);
-    }
+    const st = await API.joinTeam(gameCode(), S.team.team_code, nick);
+    const created = S.team.created; setTeam(null); $("#teamIn").value = "";
+    startPlay(st);
+    toast(created ? `Estás na equipa ${st.nickname}. Código da equipa: ${st.recovery}.` : `Estás na equipa ${st.nickname}.`, 6000);
   } catch(err) { toast(err.message); }
 });
 
