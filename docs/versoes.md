@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.23.0 | 18/12/2026 | Classificação aberta pela área do organizador mostra o código de cada equipa entre parênteses. |
 | 1.22.0 | 18/12/2026 | Equipa: escreve o código ou o nome e carrega em Juntar-me, ou carrega em Criar equipa para receber logo código e nome aleatórios (o nome muda-se com OK). Depois o teu nome e Entrar. |
 | 1.21.0 | 18/12/2026 | Entrar no jogo pela ordem: jogo, equipa (criar ou juntar-se), nome do jogador. |
 | 1.20.0 | 18/12/2026 | Equipas com vários jogadores: quem entra cria uma equipa ou junta-se a uma com o código da equipa, cada um com o seu nome. No Ao vivo aparece cada jogador no mapa, com a cor da equipa, e quem acertou cada posto. |
