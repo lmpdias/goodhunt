@@ -350,17 +350,17 @@ begin
   return jsonb_build_object('team_code', pl.recovery, 'name', pl.nickname, 'members', '[]'::jsonb, 'finished', false);
 end $$;
 
--- "Juntar-me": procura a equipa pelo código (qualquer) ou pelo nome (das que estão a jogar)
+-- "Juntar-me": procura a equipa só pelo código. O nome não chega, para que ninguém entre
+-- numa equipa que não é a sua só por saber como se chama.
 create or replace function find_team(p_code text, p_team text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare pl players; x text := trim(coalesce(p_team, ''));
+declare pl players; x text := upper(trim(coalesce(p_team, '')));
 begin
-  if x = '' then raise exception 'Escreve o código ou o nome da equipa'; end if;
+  if x = '' then raise exception 'Escreve o código da equipa'; end if;
   select p.* into pl from players p join games g on g.id = p.game_id
-  where g.code = upper(trim(p_code))
-    and (p.recovery = upper(x) or (p.finished_at is null and lower(p.nickname) = lower(x)))
-  order by (p.recovery = upper(x)) desc, p.started_at desc limit 1;
-  if not found then raise exception 'Não encontrei essa equipa neste jogo. Confirma o código ou o nome.'; end if;
+  where g.code = upper(trim(p_code)) and p.recovery = x
+  order by p.started_at desc limit 1;
+  if not found then raise exception 'Não encontrei esse código de equipa neste jogo. Confirma-o com a tua equipa.'; end if;
   return jsonb_build_object('team_code', pl.recovery, 'name', pl.nickname, 'finished', pl.finished_at is not null,
     'members', coalesce((select jsonb_agg(m.name order by m.joined_at) from members m where m.player_id = pl.id), '[]'::jsonb));
 end $$;
