@@ -42,12 +42,12 @@ A plataforma central regista quem termina primeiro.
 - **Por testar**: o GPS real num telemóvel, no terreno.
 - **Área do organizador (18.12.2026)**: o ecrã inicial tem um link para https://lmpdias.github.io/goodhunt/#admin, protegido por PIN. Lista todos os jogos e deixa criar, editar, duplicar com outro nome (e, opcionalmente, com o percurso invertido), ver a classificação, apagar e acompanhar ao vivo (mapa com os postos descobertos por cada equipa e a última posição das equipas). O PIN é validado no servidor e bloqueia 5 minutos após 5 tentativas erradas.
 - **Hint, Conclusão e pontos (18.12.2026)**: o campo da Pergunta no editor é maior e os endereços escritos na pergunta, no Hint e na Conclusão ficam clicáveis e abrem noutra janela. Cada posto pode ter um Hint (pista que o jogador abre se quiser) e uma Conclusão (texto mostrado depois de acertar, antes de o posto seguinte aparecer no mapa). Pontuação: cada posto define quanto vale acertar e quanto desconta cada resposta errada (por omissão 5 e 2), e a pontuação pode ficar negativa. A pontuação aparece no mapa do jogador, no fim, na classificação e no acompanhamento; a ordem da classificação continua a ser a de chegada.
-- **Ficou por fazer no protótipo**: a função `admin_game` (acesso por token, de antes da área do organizador) já não é usada por nenhum ecrã. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" está visível para todos os jogadores.
+- **Ficou por fazer no protótipo**: a função `admin_game` (acesso por token, de antes da área do organizador) já não é usada por nenhum ecrã. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" só aparece nos jogos em que o organizador a liga no editor.
 
 ## Próximos passos
 
 1. Fazer um jogo de teste com dois telemóveis, no terreno.
 2. Trocar o PIN provisório da área do organizador por contas de organizador (Supabase Auth), quando houver mais de um organizador.
-3. Esconder "Simular posição" atrás de um modo de teste e detetar no servidor saltos de posição impossíveis.
+3. Detetar no servidor saltos de posição impossíveis.
 4. Manifest e service worker, para instalar como PWA e guardar a interface e o mapa já visto.
 5. Teste de campo com um grupo maior.
