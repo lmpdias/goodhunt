@@ -27,6 +27,10 @@ create table if not exists points (
 -- depois de acertar, antes de revelar o posto seguinte
 alter table points add column if not exists hint       text;
 alter table points add column if not exists conclusion text;
+-- Pontos de cada posto: quanto vale acertar e quanto desconta cada resposta errada
+alter table points add column if not exists points_ok    int not null default 5  check (points_ok between 0 and 1000);
+alter table points add column if not exists points_wrong int not null default 2  check (points_wrong between 0 and 1000);
+alter table points alter column points_ok set default 5;
 
 create table if not exists players (
   id           uuid primary key default gen_random_uuid(),
@@ -41,6 +45,15 @@ create table if not exists players (
 );
 -- Código curto que o jogador usa para retomar o jogo noutro telemóvel
 alter table players add column if not exists recovery text;
+-- Pontuação acumulada (pode ficar negativa). Ao criar a coluna, os jogadores que
+-- já existiam ficam com a regra fixa anterior: 10 por posto, menos 2 por erro.
+do $$ begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'players' and column_name = 'score') then
+    alter table players add column score int not null default 0;
+    update players set score = step * 10 - wrong_count * 2;
+  end if;
+end $$;
 
 -- Última posição conhecida de cada equipa, para o organizador acompanhar o jogo
 alter table players add column if not exists last_lat  double precision;
@@ -72,11 +85,8 @@ returns float8 language sql immutable set search_path = '' as $$
   ))
 $$;
 
--- Pontuação: 10 pontos por posto resolvido, menos 2 por cada resposta errada (pode ficar negativa)
-create or replace function _score(p_step int, p_wrong int)
-returns int language sql immutable set search_path = '' as $$
-  select p_step * 10 - p_wrong * 2
-$$;
+-- Substituída pela coluna players.score (pontos definidos em cada posto)
+drop function if exists _score(int, int);
 
 -- Estado do jogador: só revela as coordenadas do posto atual
 create or replace function _state(pl players)
@@ -93,7 +103,7 @@ begin
     'finished', pl.finished_at is not null,
     'started_at', pl.started_at, 'finished_at', pl.finished_at,
     'locked_until', pl.locked_until, 'recovery', pl.recovery,
-    'wrong', pl.wrong_count, 'score', _score(pl.step, pl.wrong_count),
+    'wrong', pl.wrong_count, 'score', pl.score,
     'target', case when t.id is null then null
                    else jsonb_build_object('lat', t.lat, 'lng', t.lng) end
   );
@@ -141,10 +151,15 @@ begin
     if (p->>'correct')::int not between 0 and jsonb_array_length(p->'options') - 1 then
       raise exception 'O posto % não tem resposta certa válida', i;
     end if;
-    insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion)
+    if coalesce((p->>'points_ok')::int, 5) not between 0 and 1000
+       or coalesce((p->>'points_wrong')::int, 2) not between 0 and 1000 then
+      raise exception 'Os pontos do posto % têm de estar entre 0 e 1000', i;
+    end if;
+    insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong)
     values (p_game, i, (p->>'lat')::float8, (p->>'lng')::float8,
             trim(p->>'question'), p->'options', (p->>'correct')::int,
-            nullif(trim(p->>'hint'), ''), nullif(trim(p->>'conclusion'), ''));
+            nullif(trim(p->>'hint'), ''), nullif(trim(p->>'conclusion'), ''),
+            coalesce((p->>'points_ok')::int, 5), coalesce((p->>'points_wrong')::int, 2));
   end loop;
 end $$;
 
@@ -216,7 +231,8 @@ begin
     return jsonb_build_object('ok', false, 'distance', round(d));
   end if;
   return jsonb_build_object('ok', true, 'distance', round(d),
-    'question', t.question, 'options', t.options, 'hint', t.hint, 'locked_until', pl.locked_until);
+    'question', t.question, 'options', t.options, 'hint', t.hint,
+    'points_ok', t.points_ok, 'points_wrong', t.points_wrong, 'locked_until', pl.locked_until);
 end $$;
 
 create or replace function answer(p_token uuid, p_lat float8, p_lng float8, p_choice int)
@@ -237,7 +253,7 @@ begin
   if d > g.radius_m then raise exception 'Estás fora do raio do posto'; end if;
 
   if p_choice is distinct from t.correct then
-    update players set wrong_count = wrong_count + 1,
+    update players set wrong_count = wrong_count + 1, score = score - t.points_wrong,
                        locked_until = now() + interval '30 seconds'
     where id = pl.id returning * into pl;
     return jsonb_build_object('correct', false, 'locked_until', pl.locked_until, 'state', _state(pl));
@@ -245,7 +261,7 @@ begin
 
   select count(*) into total from points where game_id = pl.game_id;
   insert into solves (player_id, seq) values (pl.id, pl.step + 1) on conflict do nothing;
-  update players set step = step + 1, locked_until = null,
+  update players set step = step + 1, score = score + t.points_ok, locked_until = null,
                      last_lat = p_lat, last_lng = p_lng, last_seen = now(),
                      finished_at = case when step + 1 >= total then now() else null end
   where id = pl.id returning * into pl;
@@ -265,7 +281,7 @@ returns jsonb language sql security definer set search_path = public as $$
     'players', coalesce((
       select jsonb_agg(jsonb_build_object(
                'nickname', p.nickname, 'step', p.step, 'wrong', p.wrong_count,
-               'score', _score(p.step, p.wrong_count), 'started_at', p.started_at, 'finished_at', p.finished_at)
+               'score', p.score, 'started_at', p.started_at, 'finished_at', p.finished_at)
              order by p.finished_at asc nulls last, p.step desc, p.started_at asc)
       from players p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code))
@@ -285,7 +301,8 @@ returns jsonb language sql security definer set search_path = public as $$
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
         'options', p.options, 'correct', p.correct,
-        'hint', p.hint, 'conclusion', p.conclusion) order by p.seq)
+        'hint', p.hint, 'conclusion', p.conclusion,
+        'points_ok', p.points_ok, 'points_wrong', p.points_wrong) order by p.seq)
       from points p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code)) and g.admin_token = p_admin_token
 $$;
@@ -359,7 +376,8 @@ begin
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
         'options', p.options, 'correct', p.correct,
-        'hint', p.hint, 'conclusion', p.conclusion) order by p.seq)
+        'hint', p.hint, 'conclusion', p.conclusion,
+        'points_ok', p.points_ok, 'points_wrong', p.points_wrong) order by p.seq)
       from points p where p.game_id = g.id), '[]'::jsonb));
 end $$;
 
@@ -394,8 +412,8 @@ begin
   insert into games (code, name, radius_m)
   values (_new_code(), coalesce(nullif(trim(p_name), ''), src.name || ' (cópia)'), src.radius_m)
   returning * into g;
-  insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion)
-  select g.id, seq, lat, lng, question, options, correct, hint, conclusion from points where game_id = src.id;
+  insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong)
+  select g.id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong from points where game_id = src.id;
   return jsonb_build_object('code', g.code, 'name', g.name);
 end $$;
 
@@ -418,7 +436,7 @@ begin
       from points p where p.game_id = g.id), '[]'::jsonb),
     'players', coalesce((select jsonb_agg(jsonb_build_object(
         'id', pl.id, 'nickname', pl.nickname, 'step', pl.step, 'wrong', pl.wrong_count,
-        'score', _score(pl.step, pl.wrong_count),
+        'score', pl.score,
         'started_at', pl.started_at, 'finished_at', pl.finished_at,
         'lat', pl.last_lat, 'lng', pl.last_lng, 'acc', pl.last_acc, 'last_seen', pl.last_seen)
         order by pl.finished_at asc nulls last, pl.step desc, pl.started_at)
@@ -439,7 +457,6 @@ end $$;
 -- Permissões: a app (anon) só pode chamar estas funções
 revoke all on function _state(players) from public, anon, authenticated;
 revoke all on function _dist_m(float8, float8, float8, float8) from public, anon, authenticated;
-revoke all on function _score(int, int) from public, anon, authenticated;
 revoke all on function _recovery_code() from public, anon, authenticated;
 revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
   from public, anon, authenticated;

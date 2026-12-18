@@ -115,6 +115,7 @@ textarea{resize:vertical;min-height:72px}
 .hint{background:var(--soft);border-radius:var(--u);padding:calc(var(--u)*1.5) calc(var(--u)*2);display:flex;flex-direction:column;gap:var(--u)}
 #pQ{min-height:calc(var(--u)*20)}
 #pH,#pK{min-height:calc(var(--u)*10)}
+.pts{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*2)}
 
 /* Classificação */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -266,8 +267,9 @@ function linkify(s){
     return `<a href="${href}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
   });
 }
-// 10 pontos por posto resolvido, menos 2 por cada resposta errada (igual ao _score do servidor)
-const scoreOf = (step, wrong) => step * 10 - wrong * 2;
+// Pontos de cada posto quando o organizador não os define (iguais aos defaults do servidor)
+const PTS_OK = 5, PTS_WRONG = 2;
+const ptsOk = p => p.points_ok ?? PTS_OK, ptsWrong = p => p.points_wrong ?? PTS_WRONG;
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
@@ -333,13 +335,13 @@ const LocalAPI = (() => {
     return { token:pl.token, nickname:pl.nickname, code:g.code, game_name:g.name, radius:g.radius,
       total:g.points.length, step:pl.step, finished:!!pl.finished_at, started_at:pl.started_at,
       finished_at:pl.finished_at, locked_until:pl.locked_until, recovery:pl.recovery,
-      wrong:pl.wrong_count, score:scoreOf(pl.step, pl.wrong_count), target: t ? { lat:t.lat, lng:t.lng } : null };
+      wrong:pl.wrong_count, score:pl.score ?? 0, target: t ? { lat:t.lat, lng:t.lng } : null };
   }
   function player(token){ const pl = db().players[token]; if (!pl) throw new Error("Jogador desconhecido"); return pl; }
   function game(code){ const g = db().games[(code||"").trim().toUpperCase()]; if (!g) throw new Error("Jogo não encontrado"); return g; }
   // Igual ao _insert_points do servidor: pista e conclusão vazias ficam null
   const cleanPoints = pts => pts.map(p => ({ ...p, question:(p.question||"").trim(),
-    hint:(p.hint||"").trim() || null, conclusion:(p.conclusion||"").trim() || null }));
+    hint:(p.hint||"").trim() || null, conclusion:(p.conclusion||"").trim() || null, points_ok:ptsOk(p), points_wrong:ptsWrong(p) }));
   function checkPin(pin){ if (pin !== "1234") throw new Error("PIN errado"); }   // no modo demo o PIN é fixo
   return {
     async createGame(name, radius, points){
@@ -353,7 +355,7 @@ const LocalAPI = (() => {
       const g = db().games[(code||"").trim().toUpperCase()];
       if (!g) throw new Error("Código de jogo não encontrado");
       if (!(nick||"").trim()) throw new Error("Indica o teu nome");
-      const pl = { token:uid(), code:g.code, nickname:nick.trim().slice(0,30), step:0, wrong_count:0, locked_until:null, started_at:now(), finished_at:null, recovery:codeN(4) };
+      const pl = { token:uid(), code:g.code, nickname:nick.trim().slice(0,30), step:0, wrong_count:0, score:0, locked_until:null, started_at:now(), finished_at:null, recovery:codeN(4) };
       db().players[pl.token] = pl; save(); return state(pl);
     },
     async getState(token){
@@ -372,7 +374,7 @@ const LocalAPI = (() => {
       Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() }); save();
       const g = db().games[pl.code], t = g.points[pl.step], d = distM(lat, lng, t.lat, t.lng);
       if (d > g.radius) return { ok:false, distance:Math.round(d) };
-      return { ok:true, distance:Math.round(d), question:t.question, options:t.options, hint:t.hint || null, locked_until:pl.locked_until };
+      return { ok:true, distance:Math.round(d), question:t.question, options:t.options, hint:t.hint || null, points_ok:ptsOk(t), points_wrong:ptsWrong(t), locked_until:pl.locked_until };
     },
     async answer(token, lat, lng, choice){
       const pl = player(token); if (pl.finished_at) return { correct:true, state:state(pl) };
@@ -380,11 +382,11 @@ const LocalAPI = (() => {
       const g = db().games[pl.code], t = g.points[pl.step];
       if (distM(lat, lng, t.lat, t.lng) > g.radius) throw new Error("Estás fora do raio do posto");
       if (choice !== t.correct) {
-        pl.wrong_count++; pl.locked_until = new Date(Date.now() + LOCK_MS).toISOString(); save();
+        pl.wrong_count++; pl.score = (pl.score ?? 0) - ptsWrong(t); pl.locked_until = new Date(Date.now() + LOCK_MS).toISOString(); save();
         return { correct:false, locked_until:pl.locked_until, state:state(pl) };
       }
       pl.solves = pl.solves || {}; pl.solves[pl.step + 1] = now();
-      pl.step++; pl.locked_until = null; Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() });
+      pl.step++; pl.score = (pl.score ?? 0) + ptsOk(t); pl.locked_until = null; Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() });
       let rank = null;
       if (pl.step >= g.points.length) {
         pl.finished_at = now();
@@ -395,7 +397,7 @@ const LocalAPI = (() => {
     async leaderboard(code){
       const g = db().games[(code||"").trim().toUpperCase()]; if (!g) return null;
       const players = Object.values(db().players).filter(p => p.code === g.code)
-        .map(p => ({ nickname:p.nickname, step:p.step, wrong:p.wrong_count, score:scoreOf(p.step, p.wrong_count), started_at:p.started_at, finished_at:p.finished_at }))
+        .map(p => ({ nickname:p.nickname, step:p.step, wrong:p.wrong_count, score:p.score ?? 0, started_at:p.started_at, finished_at:p.finished_at }))
         .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
           : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at));
       return { game_name:g.name, code:g.code, now:now(), total:g.points.length, players };
@@ -444,7 +446,7 @@ const LocalAPI = (() => {
         points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
           solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1] }))
             .sort((a,b) => a.solved_at.localeCompare(b.solved_at)) })),
-        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, score:scoreOf(x.step, x.wrong_count), started_at:x.started_at,
+        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, score:x.score ?? 0, started_at:x.started_at,
           finished_at:x.finished_at, lat:x.last_lat ?? null, lng:x.last_lng ?? null, acc:x.last_acc ?? null, last_seen:x.last_seen ?? null }))
           .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
             : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
@@ -674,7 +676,7 @@ function drawOrgMap(){
   if (pts.length && !S.centered) { map.fitBounds(L.latLngBounds(pts.map(p => [p.lat,p.lng])).pad(.3), { maxZoom:17 }); S.centered = true; }
 }
 function editPoint(idx, latlng){
-  const p = idx != null ? S.draft.points[idx] : { lat:latlng.lat, lng:latlng.lng, question:"", options:["","","",""], correct:0, hint:"", conclusion:"" };
+  const p = idx != null ? S.draft.points[idx] : { lat:latlng.lat, lng:latlng.lng, question:"", options:["","","",""], correct:0, hint:"", conclusion:"", points_ok:PTS_OK, points_wrong:PTS_WRONG };
   const opts = [0,1,2,3].map(i => p.options[i] || "");
   openSheet(`
     <div class="label">${idx != null ? "Posto " + (idx+1) : "Novo posto " + (S.draft.points.length+1)}</div>
@@ -686,6 +688,10 @@ function editPoint(idx, latlng){
         <input id="pO${i}" placeholder="Opção ${i+1}${i>1?" (opcional)":""}" value="${esc(o)}"></div>`).join("")}
     </div>
     <div class="field"><label class="label" for="pH">Hint · opcional</label><textarea id="pH" placeholder="Uma pista para ajudar a chegar à resposta certa">${esc(p.hint)}</textarea></div>
+    <div class="pts">
+      <div class="field"><label class="label" for="pOk">Pontos se acertar</label><input id="pOk" type="number" inputmode="numeric" min="0" max="1000" step="1" value="${ptsOk(p)}"></div>
+      <div class="field"><label class="label" for="pBad">Desconta se errar</label><input id="pBad" type="number" inputmode="numeric" min="0" max="1000" step="1" value="${ptsWrong(p)}"></div>
+    </div>
     <div class="field"><label class="label" for="pK">Conclusão · opcional</label><textarea id="pK" placeholder="Texto mostrado depois de acertar, antes de revelar o posto seguinte">${esc(p.conclusion)}</textarea></div>
     <p class="note" style="margin:0">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</p>
     <div class="row">
@@ -698,10 +704,13 @@ function editPoint(idx, latlng){
     const chosen = +document.querySelector('input[name=pC]:checked').value;
     if (!q) return toast("Escreve a pergunta.");
     if (!raw[chosen]) return toast("A opção marcada como certa está vazia.");
+    const pOk = Number($("#pOk").value), pBad = Number($("#pBad").value);
+    if (!Number.isInteger(pOk) || !Number.isInteger(pBad) || pOk < 0 || pBad < 0 || pOk > 1000 || pBad > 1000)
+      return toast("Os pontos têm de ser números inteiros entre 0 e 1000.");
     const options = raw.filter(Boolean);
     if (options.length < 2) return toast("Preenche pelo menos 2 opções.");
     const np = { lat:p.lat, lng:p.lng, question:q, options, correct:options.indexOf(raw[chosen]),
-      hint:$("#pH").value.trim(), conclusion:$("#pK").value.trim() };
+      hint:$("#pH").value.trim(), conclusion:$("#pK").value.trim(), points_ok:pOk, points_wrong:pBad };
     if (idx != null) S.draft.points[idx] = np; else S.draft.points.push(np);
     saveDraft(); closeSheet(); renderOrg();
   };
@@ -959,8 +968,10 @@ async function openChallenge(){
     if (r.finished) return showFinish(null);
     if (!r.ok) return toast(`Ainda estás a ${r.distance} m do posto.`);
     const last = S.game.step === S.game.total - 1;
+    S.chalWrong = r.points_wrong ?? PTS_WRONG;
     openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + (S.game.step+1)}</div>
       <p class="qtext">${linkify(r.question)}</p>
+      <p class="note" style="margin:0">Vale ${r.points_ok ?? PTS_OK} pontos${S.chalWrong ? ` · cada resposta errada tira ${S.chalWrong}` : ""}</p>
       ${r.hint ? `<button class="btn ghost" id="hintBtn">${ic("bulb")}Hint</button>
         <div class="hint" id="hintBox" hidden><div class="label">Hint</div><p class="qtext small">${linkify(r.hint)}</p></div>` : ""}
       <div class="answers">${r.options.map((o,i) => `<button class="btn" data-i="${i}"><span class="k">${"ABCD"[i]}</span><span>${esc(o)}</span></button>`).join("")}</div>
@@ -978,7 +989,7 @@ function startLock(until){
     const left = Math.ceil((new Date(until) - Date.now()) / 1000);
     if (left <= 0) { clearInterval(S.lockTimer); btns.forEach(b => b.disabled = false); msg.className = "result"; msg.textContent = "Podes tentar outra vez."; return; }
     btns.forEach(b => b.disabled = true);
-    msg.className = "result bad"; msg.textContent = `Resposta errada: menos 2 pontos. Tenta de novo daqui a ${left} s.`;
+    msg.className = "result bad"; msg.textContent = `Resposta errada${S.chalWrong ? `: menos ${S.chalWrong} ponto${S.chalWrong === 1 ? "" : "s"}` : ""}. Tenta de novo daqui a ${left} s.`;
   };
   tick(); S.lockTimer = setInterval(tick, 500);
 }
@@ -1032,7 +1043,7 @@ async function loadBoard(){
       return `<tr class="${done ? "done" : ""}"><td class="pos">${done ? i+1 : "–"}</td>
         <td><b>${esc(p.nickname)}</b><div class="bar"><i style="width:${Math.round(100*p.step/b.total)}%"></i></div></td>
         <td>${p.step}/${b.total}</td>
-        <td>${p.score ?? scoreOf(p.step, p.wrong || 0)}</td>
+        <td>${p.score ?? "—"}</td>
         <td style="text-align:right">${t}${done ? "" : `<div class="note">a jogar</div>`}</td></tr>`;
     }).join("") : `<tr><td colspan="5" class="note">Ainda ninguém entrou. Partilha o código <b>${esc(b.code)}</b>.</td></tr>`;
   } catch(err) { $("#boardNote").textContent = "Sem ligação ao servidor. A tentar de novo…"; }
