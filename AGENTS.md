@@ -26,7 +26,8 @@ O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/p
 - **Alterações ao `supabase.sql`:** escreve-as de forma a poderem correr outra vez sobre a base existente (`create or replace`, `if not exists`). Depois de aplicar no Supabase, confirma que o ficheiro e a base ficam iguais.
 - **Modo demo:** o objeto `API` no `index.html` tem duas implementações, online (Supabase) e demo (localStorage). Uma função nova no servidor precisa do equivalente no modo demo.
 - **Língua:** textos da app e documentação em português de Portugal. Nomes de menus de software em inglês.
-- **Interface:** tudo alinhado e espaçado de forma uniforme, com tamanhos e espaços em múltiplos de uma unidade de referência (só pontualmente metade dela). A CSS atual ainda não segue uma unidade; define-a no primeiro trabalho de interface e regista-a aqui. Antes de publicar, mede posições e centros na página.
+- **Interface:** tudo alinhado e espaçado de forma uniforme, com tamanhos e espaços em múltiplos de uma unidade de referência (só pontualmente metade dela). A unidade é **4 px**, na variável CSS `--u`. Os estilos da área do organizador já a usam; a CSS mais antiga ainda tem valores soltos (10, 14 px) e deve passar para múltiplos de `--u` quando for mexida. Antes de publicar, mede posições e centros na página.
+- **Área do organizador:** fica em `#admin` no próprio `index.html`. As funções `admin_*` do servidor exigem o PIN em cada chamada e devolvem `{ error }` em vez de lançar exceção, para que a contagem de PINs errados fique gravada.
 - **Custos:** só ferramentas e serviços gratuitos (Supabase Free, GitHub Pages, OpenStreetMap).
 
 ## Testar

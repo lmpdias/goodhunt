@@ -39,12 +39,13 @@ A plataforma central regista quem termina primeiro.
 - **Servidor online**: o projeto Supabase `rasto` (nome antigo, Paris, plano Free) foi criado e configurado em 15.10.2026. Um jogo de teste correu no servidor real e as tabelas estão fechadas ao público. A app já está ligada a este projeto.
 - **App publicada**: está em https://lmpdias.github.io/goodhunt/ e o código em https://github.com/lmpdias/goodhunt. Em 15.10.2026 correu um jogo completo a partir da app publicada contra o Supabase real, e o mapa OpenStreetMap carrega.
 - **Por testar**: o GPS real num telemóvel, no terreno.
-- **Ficou por fazer no protótipo**: a função `admin_game` existe no servidor e no cliente, mas nenhum ecrã a usa, por isso o organizador não consegue reabrir nem editar um jogo publicado. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" está visível para todos os jogadores.
+- **Área do organizador (18.12.2026)**: o ecrã inicial tem um link para https://lmpdias.github.io/goodhunt/#admin, protegido por PIN. Lista todos os jogos e deixa criar, editar, duplicar com outro nome, ver a classificação e apagar. O PIN é validado no servidor e bloqueia 5 minutos após 5 tentativas erradas.
+- **Ficou por fazer no protótipo**: a função `admin_game` (acesso por token, de antes da área do organizador) já não é usada por nenhum ecrã. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" está visível para todos os jogadores.
 
 ## Próximos passos
 
 1. Fazer um jogo de teste com dois telemóveis, no terreno.
-2. Ecrã "Os meus jogos" para o organizador reabrir e editar um jogo publicado.
+2. Trocar o PIN provisório da área do organizador por contas de organizador (Supabase Auth), quando houver mais de um organizador.
 3. Esconder "Simular posição" atrás de um modo de teste e detetar no servidor saltos de posição impossíveis.
 4. Manifest e service worker, para instalar como PWA e guardar a interface e o mapa já visto.
 5. Teste de campo com um grupo maior.
