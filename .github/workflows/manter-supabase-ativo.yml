@@ -1,0 +1,38 @@
+# Mantém o Supabase gratuito ativo: no plano Free o projeto entra em pausa ao fim de 7 dias sem uso.
+# Uma vez por dia faz o mesmo pedido que o ecrã inicial da app (list_games), com a chave pública
+# que já está no index.html. Se o servidor não responder, a tarefa falha e o GitHub avisa por email.
+name: Manter o Supabase ativo
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # todos os dias às 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: write   # para a tarefa se reativar a si própria (ver o último passo)
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pedido ao Supabase
+        run: |
+          url=$(grep -oP 'SUPABASE_URL:\s*"\K[^"]+' index.html)
+          key=$(grep -oP 'SUPABASE_ANON_KEY:\s*"\K[^"]+' index.html)
+          code=$(curl -s -o resposta.json -w '%{http_code}' --max-time 60 \
+            -X POST "$url/rest/v1/rpc/list_games" \
+            -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code"; head -c 300 resposta.json; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::O Supabase não respondeu (HTTP $code). Pode estar em pausa: reativa-o em https://supabase.com/dashboard"
+            exit 1
+          fi
+      # O GitHub desliga as tarefas agendadas de um repositório público ao fim de 60 dias sem commits.
+      # Voltar a ativá-la todos os dias reinicia essa contagem.
+      - name: Manter esta tarefa ligada
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/manter-supabase-ativo.yml/enable" || true

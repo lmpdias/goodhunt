@@ -42,12 +42,13 @@ A plataforma central regista quem termina primeiro.
 - **Por testar**: o GPS real num telemóvel, no terreno.
 - **Área do organizador (18.12.2026)**: o ecrã inicial tem um link para https://lmpdias.github.io/goodhunt/#admin, protegido por PIN. Lista todos os jogos e deixa criar, editar, duplicar com outro nome (e, opcionalmente, com o percurso invertido), ver a classificação, apagar e acompanhar ao vivo (mapa com os postos descobertos por cada equipa e a última posição das equipas). O PIN é validado no servidor e bloqueia 5 minutos após 5 tentativas erradas.
 - **Hint, Conclusão e pontos (18.12.2026)**: o campo da Pergunta no editor é maior e os endereços escritos na pergunta, no Hint e na Conclusão ficam clicáveis e abrem noutra janela. Cada posto pode ter um Hint (pista que o jogador abre se quiser, com um custo em pontos definido no posto e que pode deixar a pontuação negativa) e uma Conclusão (texto mostrado depois de acertar, antes de o posto seguinte aparecer no mapa). Pontuação: cada posto define quanto vale acertar e quanto desconta cada resposta errada (por omissão 5 e 2), e a pontuação pode ficar negativa. A pontuação aparece no mapa do jogador, no fim, na classificação e no acompanhamento; a ordem da classificação continua a ser a de chegada.
-- **Ficou por fazer no protótipo**: a função `admin_game` (acesso por token, de antes da área do organizador) já não é usada por nenhum ecrã. A app não tem manifest nem service worker, logo não instala como PWA a sério e o mapa não funciona sem rede. A opção "Simular posição" só aparece nos jogos em que o organizador a liga no editor.
+- **Sem rede (18.12.2026)**: um service worker (`sw.js`) guarda a app e os mosaicos do mapa que o telemóvel já mostrou, por isso a app abre sem rede, no último posto que o servidor deu. Uma resposta dada sem rede fica guardada e segue sozinha quando a rede volta; quem a valida continua a ser o servidor, e a hora que conta é a de chegada ao servidor. A pergunta de um posto só aparece sem rede se já tinha chegado antes. Uma barra no mapa diz "Sem rede" ou "Ligado". A zona do jogo não se descarrega por antecipação: as regras do OpenStreetMap proíbem-no e revelaria onde ficam os postos seguintes.
+- **Supabase sempre ativo (18.12.2026)**: a tarefa `.github/workflows/manter-supabase-ativo.yml` faz um pedido diário ao servidor para o plano Free não entrar em pausa; se falhar, o GitHub avisa por email. A área do organizador mostra o estado do servidor e, se estiver parado, um link para o reativar no painel do Supabase (a app não o consegue reativar sozinha).
+- **Ficou por fazer no protótipo**: a função `admin_game` (acesso por token, de antes da área do organizador) já não é usada por nenhum ecrã. A opção "Simular posição" só aparece nos jogos em que o organizador a liga no editor.
 
 ## Próximos passos
 
 1. Fazer um jogo de teste com dois telemóveis, no terreno.
 2. Trocar o PIN provisório da área do organizador por contas de organizador (Supabase Auth), quando houver mais de um organizador.
 3. Detetar no servidor saltos de posição impossíveis.
-4. Manifest e service worker, para instalar como PWA e guardar a interface e o mapa já visto.
-5. Teste de campo com um grupo maior.
+4. Teste de campo com um grupo maior.
