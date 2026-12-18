@@ -7,12 +7,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>GoodHunt</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Saira+Condensed:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 /* Layout: ecrã cheio de mapa com painéis de topo e de fundo, como uma prancheta de orientação */
 :root{
+  --u:8px;
   --bg:#EEF2EF; --surface:#FFFFFF; --ink:#14231C; --muted:#56665D; --line:#D3DCD6;
   --flag:#EE6A1F; --flag-ink:#FFFFFF; --ok:#1E7F47; --bad:#B8362A; --you:#1F5FD1;
   --display:"Saira Condensed","Arial Narrow",Arial,sans-serif;
@@ -47,10 +52,11 @@ textarea{resize:vertical;min-height:72px}
 .banner{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--muted)}
 .banner b{color:var(--ink)}
 .card{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.brand{display:flex;align-items:center;gap:14px}
-.brand h1{font-size:52px}
-.brand p{margin:2px 0 0;color:var(--muted)}
-.flagmark{width:46px;height:46px;flex:none;border:2.5px solid var(--ink);background:linear-gradient(135deg,#fff 50%,var(--flag) 50%);border-radius:3px}
+/* Unidade de referência da interface: 8px (--u). Tamanhos e espaços novos em múltiplos dela. */
+.brand{display:flex;flex-direction:column;align-items:center;gap:var(--u);text-align:center}
+.brand h1{line-height:0}
+.brand img{width:calc(var(--u)*30);height:calc(var(--u)*30);max-width:70vw;max-height:70vw;display:block}
+.brand p{margin:0;color:var(--muted)}
 .resume{display:flex;flex-direction:column;gap:8px}
 .resume button{justify-content:space-between}
 
@@ -112,7 +118,7 @@ tr.done td.pos{color:var(--flag)}
 
 <!-- INÍCIO -->
 <section id="home" class="screen"><div class="scroll"><div class="wrap">
-  <div class="brand"><div class="flagmark" aria-hidden="true"></div><div><h1>GoodHunt</h1><p>Caça ao tesouro de posto em posto</p></div></div>
+  <div class="brand"><h1><img src="icons/logo.webp" alt="GoodHunt" width="240" height="240"></h1><p>Caça ao tesouro de posto em posto</p></div>
   <div id="modeBanner" class="banner"></div>
   <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Equipa Lobo"></div>
   <div class="card">
