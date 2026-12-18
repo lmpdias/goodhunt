@@ -29,7 +29,7 @@ A chave anon pode ficar à vista no código. Os jogadores só conseguem chamar a
 
 O painel do Supabase mostra dois avisos de segurança. O primeiro, "RLS Enabled No Policy", é intencional: não há políticas porque ninguém lê as tabelas diretamente. O segundo, "Public Can Execute SECURITY DEFINER Function", também é intencional, porque são essas as funções que a app chama.
 
-No plano Free, o Supabase pausa os projetos que passam uma semana sem atividade. Antes de um evento, abre o painel e carrega em **Restore** se o projeto estiver pausado.
+No plano Free, o Supabase pausa os projetos que passam uma semana sem atividade. Para isso não acontecer, a tarefa do GitHub **Manter o Supabase ativo** (`.github/workflows/manter-supabase-ativo.yml`) faz um pedido por dia ao servidor; corre sozinha e também se pode correr à mão em **Actions**. Se o servidor não responder, a tarefa falha e o GitHub avisa por email. A área do organizador mostra o estado do servidor e, se estiver parado, um botão para o painel do Supabase, onde se carrega em **Resume project**.
 
 ## 3. Publicação: já feita (GitHub Pages)
 
@@ -64,4 +64,4 @@ O botão **Área do organizador** no ecrã inicial abre https://lmpdias.github.i
 - **Simulação de posição**: "Simular posição" só aparece nos jogos em que o organizador a liga no editor (desligada por defeito). Desliga-a antes de um evento real. Mesmo sem ela, apps que falsificam o GPS continuam a funcionar: o servidor não distingue uma posição verdadeira de uma falsa.
 - **Sem contas**: os jogadores entram só com um nome.
 - **Classificação**: atualiza de 5 em 5 segundos, sem tempo real "push".
-- **Mapa offline**: o mapa precisa de rede para carregar.
+- **Mapa offline**: sem rede só aparecem as partes do mapa que o telemóvel já mostrou. As regras do OpenStreetMap não deixam descarregar zonas por antecipação.
