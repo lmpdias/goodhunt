@@ -58,7 +58,7 @@ textarea{resize:vertical;min-height:72px}
 .resume{display:flex;flex-direction:column;gap:8px}
 .stack{display:flex;flex-direction:column;gap:12px}
 .linkbtn{background:none;border:0;padding:0;color:var(--muted);font-size:14px;text-decoration:underline;cursor:pointer;align-self:flex-start}
-.resume button{justify-content:space-between}
+.resume button{justify-content:flex-start;text-align:left}
 
 /* Mapa */
 #map{position:absolute;inset:0;background:var(--bg)}
@@ -69,7 +69,11 @@ textarea{resize:vertical;min-height:72px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--u)*2);padding:calc(var(--u)*1.5) calc(var(--u)*2);box-shadow:0 2px 16px rgba(0,0,0,.08);max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
 .panel-head{display:flex;align-items:center;gap:10px}
 .panel-head .grow{flex:1;min-width:0}
-.iconbtn{width:calc(var(--u)*5);height:calc(var(--u)*5);flex:none;border-radius:var(--u);border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:18px;line-height:1}
+.iconbtn{width:calc(var(--u)*5);height:calc(var(--u)*5);flex:none;border-radius:var(--u);border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:grid;place-items:center;padding:0}
+/* Ícones dos botões: SVG de traço, herdam a cor do texto. */
+.ic{width:calc(var(--u)*2.5);height:calc(var(--u)*2.5);flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.small .ic,.game-actions .ic{width:calc(var(--u)*2);height:calc(var(--u)*2)}
+.resume .btn .ic:last-child{margin-left:auto;color:var(--muted)}
 .stat{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
 .stat .big{font-family:var(--display);font-weight:800;font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
 .stat .unit{font-size:14px;color:var(--muted)}
@@ -155,31 +159,31 @@ a.btn{text-decoration:none}
     <h3 style="font-size:24px">Jogar</h3>
     <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Equipa Lobo"></div>
     <div class="field"><label class="label" for="joinCode">Código do jogo</label><input id="joinCode" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
-    <button class="btn flag" id="joinBtn">Entrar no jogo</button>
+    <button class="btn flag" id="joinBtn" data-ic="play">Entrar no jogo</button>
     <button class="linkbtn" id="recToggle" aria-expanded="false">Já começaste este jogo noutro telemóvel?</button>
     <div id="recBox" class="stack" hidden>
       <div class="field"><label class="label" for="recCode">Código de recuperação</label><input id="recCode" maxlength="4" autocapitalize="characters" placeholder="Ex.: V5VH" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
-      <button class="btn ghost" id="recBtn">Retomar o jogo</button>
+      <button class="btn ghost" id="recBtn" data-ic="resume">Retomar o jogo</button>
     </div>
   </div>
   <div class="card">
     <h3 style="font-size:24px">Organizar</h3>
     <p class="note" style="margin:0">Cria, edita, duplica ou apaga jogos na área do organizador.</p>
-    <a class="btn" href="#admin">Área do organizador</a>
+    <a class="btn" href="#admin" data-ic="map">Área do organizador</a>
   </div>
   <div id="resume" class="resume"></div>
 </div></div></section>
 
 <!-- BACKOFFICE DO ORGANIZADOR (#admin) -->
 <section id="admin" class="screen" hidden><div class="scroll"><div class="wrap">
-  <div class="panel-head"><a class="iconbtn" href="#" id="adminBack" aria-label="Voltar ao início" style="display:grid;place-items:center;text-decoration:none;color:inherit">←</a><div class="grow"><div class="label">Área do organizador</div><h2 style="font-size:32px">Jogos</h2></div><button class="btn ghost small" id="adminLogout" hidden>Sair</button></div>
+  <div class="panel-head"><a class="iconbtn" href="#" id="adminBack" aria-label="Voltar ao início" style="text-decoration:none" data-ic="back"></a><div class="grow"><div class="label">Área do organizador</div><h2 style="font-size:32px">Jogos</h2></div><button class="btn ghost small" id="adminLogout" data-ic="logout" hidden>Sair</button></div>
   <form id="pinForm" class="card" hidden>
     <div class="field"><label class="label" for="pinInput">PIN de acesso</label><input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></div>
-    <button class="btn flag" type="submit">Entrar</button>
+    <button class="btn flag" type="submit" data-ic="login">Entrar</button>
   </form>
   <div id="adminBody" hidden>
     <div class="games">
-      <button class="btn flag" id="adminNew">Criar jogo novo</button>
+      <button class="btn flag" id="adminNew" data-ic="plus">Criar jogo novo</button>
       <div id="gamesList" class="games"></div>
     </div>
   </div>
@@ -194,7 +198,7 @@ a.btn{text-decoration:none}
 
 <!-- CLASSIFICAÇÃO -->
 <section id="board" class="screen" hidden><div class="scroll"><div class="wrap">
-  <div class="panel-head"><button class="iconbtn" id="boardBack" aria-label="Voltar">←</button><div class="grow"><div class="label">Classificação · <span id="boardCode"></span></div><h2 id="boardTitle" style="font-size:32px">—</h2></div></div>
+  <div class="panel-head"><button class="iconbtn" id="boardBack" aria-label="Voltar" data-ic="back"></button><div class="grow"><div class="label">Classificação · <span id="boardCode"></span></div><h2 id="boardTitle" style="font-size:32px">—</h2></div></div>
   <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Jogador</th><th>Postos</th><th style="text-align:right">Tempo</th></tr></thead><tbody id="boardRows"></tbody></table></div>
   <p class="note" id="boardNote">Atualiza sozinha a cada 5 segundos.</p>
 </div></div></section>
@@ -217,6 +221,31 @@ const CONFIG = {
 const ONLINE = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && window.supabase);
 const sb = ONLINE ? window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : null;
 const $ = s => document.querySelector(s);
+/* Ícones dos botões (SVG de traço, 24×24). ic(nome) devolve o SVG; data-ic="nome" põe-no no início de um botão do HTML. */
+const ICONS = {
+  play:'<path d="M7 4v16l13-8z"/>',
+  resume:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  back:'<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  next:'<path d="m9 18 6-6-6-6"/>',
+  login:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/>',
+  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  trophy:'<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v1a4 4 0 0 1-3 4M7 5H4v1a4 4 0 0 0 3 4"/>',
+  track:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  edit:'<path d="M16 3l5 5L8 21H3v-5z"/><path d="m13 6 5 5"/>',
+  copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/><path d="M10 11v6M14 11v6"/>',
+  eraser:'<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21z"/><path d="M21 21H7M9 8l7 7"/>',
+  send:'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  close:'<path d="M18 6 6 18M6 6l12 12"/>',
+  flag:'<path d="M5 22V3"/><path d="M5 3h13l-3 5 3 5H5"/>',
+  pin:'<path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
+  swap:'<path d="M7 3 3 7l4 4M3 7h14"/><path d="m17 21 4-4-4-4M21 17H7"/>',
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+document.querySelectorAll("[data-ic]").forEach(b => b.insertAdjacentHTML("afterbegin", ic(b.dataset.ic)));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
@@ -491,9 +520,9 @@ function renderHome(){
   $("#nick").value = store.get("goodhunt_nick") || $("#nick").value;
   const sess = store.get("goodhunt_session"), mine = store.get("goodhunt_org_games") || [];
   let html = "";
-  if (sess) html += `<button class="btn ghost" data-act="resume"><span>Continuar jogo ${esc(sess.code)}</span><span>→</span></button>`;
+  if (sess) html += `<button class="btn ghost" data-act="resume">${ic("play")}<span>Continuar jogo ${esc(sess.code)}</span>${ic("next")}</button>`;
   mine.slice(-3).reverse().forEach(g => {
-    html += `<button class="btn ghost" data-act="board" data-code="${esc(g.code)}"><span>Classificação · ${esc(g.name)} (${esc(g.code)})</span><span>→</span></button>`;
+    html += `<button class="btn ghost" data-act="board" data-code="${esc(g.code)}">${ic("trophy")}<span>Classificação · ${esc(g.name)} (${esc(g.code)})</span>${ic("next")}</button>`;
   });
   if (html) html = `<div class="label">Recentes</div>` + html;
   $("#resume").innerHTML = html;
@@ -560,7 +589,7 @@ function renderOrg(){
   const d = S.draft;
   $("#topPanel").innerHTML = `
     <div class="panel-head">
-      <button class="iconbtn" id="orgBack" aria-label="Voltar">←</button>
+      <button class="iconbtn" id="orgBack" aria-label="Voltar">${ic("back")}</button>
       <div class="grow"><label class="label" for="gName">${d.editing ? "A editar · " + esc(d.editing) : "Jogo novo"}</label>
         <input id="gName" class="title-input" placeholder="Nome do jogo" value="${esc(d.name)}"></div>
     </div>
@@ -573,15 +602,15 @@ function renderOrg(){
       <div style="flex:1 1 120px"><div class="label">Postos</div><div class="stat"><span class="big">${d.points.length}</span></div></div>
     </div>
     <div class="row">
-      <button class="btn ghost small" id="orgClear"${d.points.length ? "" : " disabled"}>Limpar</button>
-      <button class="btn flag" id="orgPublish"${d.points.length >= 2 ? "" : " disabled"}>${d.editing ? "Guardar" : "Publicar jogo"}</button>
+      <button class="btn ghost small" id="orgClear"${d.points.length ? "" : " disabled"}>${ic("eraser")}Limpar</button>
+      <button class="btn flag" id="orgPublish"${d.points.length >= 2 ? "" : " disabled"}>${d.editing ? ic("check") + "Guardar" : ic("send") + "Publicar jogo"}</button>
     </div>`;
   $("#orgBack").onclick = () => show("admin");
   $("#gName").oninput = e => { d.name = e.target.value; saveDraft(); };
   $("#gRadius").onchange = e => { d.radius = +e.target.value; saveDraft(); drawOrgMap(); };
   $("#orgClear").onclick = () => {
     openSheet(`<h2>Apagar todos os postos?</h2><p class="note">Esta ação não se pode desfazer.</p>
-      <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn" id="confirmClear" style="background:var(--bad);color:#fff">Apagar</button></div>`);
+      <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button><button class="btn" id="confirmClear" style="background:var(--bad);color:#fff">${ic("trash")}Apagar</button></div>`);
     $("#confirmClear").onclick = () => { d.points = []; saveDraft(); closeSheet(); renderOrg(); };
   };
   $("#orgPublish").onclick = d.editing ? saveEdit : publish;
@@ -611,8 +640,8 @@ function editPoint(idx, latlng){
     </div>
     <p class="note" style="margin:0">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</p>
     <div class="row">
-      ${idx != null ? `<button class="btn ghost" id="pDel" style="color:var(--bad)">Apagar posto</button>` : `<button class="btn ghost" onclick="closeSheet()">Cancelar</button>`}
-      <button class="btn flag" id="pSave">Guardar</button>
+      ${idx != null ? `<button class="btn ghost" id="pDel" style="color:var(--bad)">${ic("trash")}Apagar posto</button>` : `<button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button>`}
+      <button class="btn flag" id="pSave">${ic("check")}Guardar</button>
     </div>`);
   $("#pSave").onclick = () => {
     const q = $("#pQ").value.trim();
@@ -639,7 +668,7 @@ async function publish(){
       <p class="note" style="margin:0">Os jogadores entram com este código:</p>
       <div class="code">${esc(res.code)}</div>
       ${ONLINE ? "" : `<p class="banner" style="margin:0">Modo demo: os jogadores têm de entrar <b>neste</b> dispositivo.</p>`}
-      <div class="row"><button class="btn ghost" id="pubCopy">Copiar código</button><button class="btn flag" id="pubBoard">Ver classificação</button></div>`);
+      <div class="row"><button class="btn ghost" id="pubCopy">${ic("copy")}Copiar código</button><button class="btn flag" id="pubBoard">${ic("trophy")}Ver classificação</button></div>`);
     $("#pubCopy").onclick = async () => { try { await navigator.clipboard.writeText(res.code); toast("Código copiado."); } catch(e){ toast("Não deu para copiar. O código é " + res.code); } };
     $("#pubBoard").onclick = () => { closeSheet(); openBoard(res.code); };
   } catch(err) { toast(err.message); }
@@ -677,11 +706,11 @@ async function renderAdmin(){
           <div class="game-code">${esc(g.code)}</div>
         </div>
         <div class="game-actions">
-          <button class="btn flag track" data-act="track" data-code="${esc(g.code)}">Acompanhar</button>
-          <button class="btn ghost" data-act="edit" data-code="${esc(g.code)}">Editar</button>
-          <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">Duplicar</button>
-          <button class="btn ghost" data-act="board" data-code="${esc(g.code)}">Classificação</button>
-          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}">Apagar</button>
+          <button class="btn flag track" data-act="track" data-code="${esc(g.code)}">${ic("track")}Acompanhar</button>
+          <button class="btn ghost" data-act="edit" data-code="${esc(g.code)}">${ic("edit")}Editar</button>
+          <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">${ic("copy")}Duplicar</button>
+          <button class="btn ghost" data-act="board" data-code="${esc(g.code)}">${ic("trophy")}Classificação</button>
+          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}">${ic("trash")}Apagar</button>
         </div>
       </div>`).join("") : `<p class="note">Ainda não há jogos. Cria o primeiro.</p>`;
   } catch(err) { $("#gamesList").innerHTML = ""; adminError(err); }
@@ -716,7 +745,7 @@ $("#gamesList").addEventListener("click", async e => {
     openSheet(`<div class="label">Duplicar ${esc(code)}</div><h2>Nome da cópia</h2>
       <p class="note" style="margin:0">A cópia fica com os mesmos postos e perguntas, um código novo e nenhum jogador.</p>
       <div class="field"><label class="label" for="copyName">Nome</label><input id="copyName" value="${esc(g.name + " (cópia)")}"></div>
-      <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn flag" id="copyGo">Duplicar</button></div>`);
+      <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button><button class="btn flag" id="copyGo">${ic("copy")}Duplicar</button></div>`);
     setTimeout(() => $("#copyName").select(), 50);
     $("#copyGo").onclick = async () => {
       try { const r = await API.adminCopy(adminPin(), code, $("#copyName").value); closeSheet(); toast(`Criado ${r.name} com o código ${r.code}.`); renderAdmin(); }
@@ -726,7 +755,7 @@ $("#gamesList").addEventListener("click", async e => {
   if (b.dataset.act === "del") {
     openSheet(`<div class="label">Apagar ${esc(code)}</div><h2>Apagar ${esc(g.name)}?</h2>
       <p class="note" style="margin:0">${g.players === 1 ? "Apaga também o jogador que já entrou e a classificação. " : g.players ? `Apaga também os ${g.players} jogadores que já entraram e a classificação. ` : ""}Esta ação não se pode desfazer.</p>
-      <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn" id="delGo" style="background:var(--bad);color:#fff">Apagar</button></div>`);
+      <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button><button class="btn" id="delGo" style="background:var(--bad);color:#fff">${ic("trash")}Apagar</button></div>`);
     $("#delGo").onclick = async () => {
       try {
         await API.adminDelete(adminPin(), code); closeSheet();
@@ -751,9 +780,9 @@ function openTrack(code){
   show("track"); layers.clearLayers();
   $("#topPanel").innerHTML = `
     <div class="panel-head">
-      <button class="iconbtn" id="trackBack" aria-label="Voltar">←</button>
+      <button class="iconbtn" id="trackBack" aria-label="Voltar">${ic("back")}</button>
       <div class="grow"><div class="label">Acompanhar · ${esc(code)}</div><h3 id="trackTitle" style="font-size:24px">—</h3></div>
-      <button class="iconbtn" id="trackBoard" aria-label="Classificação" title="Classificação">☰</button>
+      <button class="iconbtn" id="trackBoard" aria-label="Classificação" title="Classificação">${ic("trophy")}</button>
     </div>`;
   $("#bottomPanel").innerHTML = `<div class="label" id="trackSum">A carregar…</div><div class="teams" id="trackTeams"></div>`;
   $("#trackBack").onclick = () => show("admin");
@@ -807,7 +836,7 @@ function showPointSolvers(p, last){
     ${list.length ? `<p class="note" style="margin:0">Descoberto por ${list.length} equipa${list.length === 1 ? "" : "s"}, por ordem de chegada:</p>
       <ol class="solvers">${list.map((x, i) => `<li><span><b>${i+1}.</b> ${esc(x.nickname)}</span><span class="note">${new Date(x.solved_at).toLocaleTimeString("pt-PT")}</span></li>`).join("")}</ol>`
       : `<p class="note" style="margin:0">Ainda nenhuma equipa descobriu este posto.</p>`}
-    <button class="btn ghost" onclick="closeSheet()">Fechar</button>`);
+    <button class="btn ghost" onclick="closeSheet()">${ic("close")}Fechar</button>`);
 }
 window.addEventListener("hashchange", () => { if (location.hash === "#admin" && S.view !== "admin") show("admin"); });
 
@@ -839,17 +868,17 @@ function renderPlayHud(){
   const last = g.step === g.total - 1;
   $("#topPanel").innerHTML = `
     <div class="panel-head">
-      <button class="iconbtn" id="playBack" aria-label="Voltar ao início">←</button>
+      <button class="iconbtn" id="playBack" aria-label="Voltar ao início">${ic("back")}</button>
       <div class="grow"><div class="label">${esc(g.game_name)} · ${esc(g.code)}</div>
         <h3 style="font-size:26px">${g.finished ? "Terminado" : last ? "Último posto: o tesouro" : `Posto ${g.step+1} de ${g.total}`}</h3></div>
-      <button class="iconbtn" id="playBoard" aria-label="Classificação" title="Classificação">☰</button>
+      <button class="iconbtn" id="playBoard" aria-label="Classificação" title="Classificação">${ic("trophy")}</button>
     </div>`;
-  $("#bottomPanel").innerHTML = g.finished ? `<button class="btn flag" id="seeBoard">Ver classificação</button>` : `
+  $("#bottomPanel").innerHTML = g.finished ? `<button class="btn flag" id="seeBoard">${ic("trophy")}Ver classificação</button>` : `
     <div class="stat">
       <div><div class="label">Distância</div><span class="big">${d == null ? "—" : d < 1000 ? Math.round(d) : (d/1000).toFixed(2)}</span> <span class="unit">${d == null ? "à espera de GPS" : d < 1000 ? "m" : "km"}</span></div>
       <div style="margin-left:auto;text-align:right">${S.acc != null ? `<span class="pill ${S.acc <= g.radius ? "ok" : "warn"}">GPS ±${Math.round(S.acc)} m</span>` : ""}</div>
     </div>
-    <button class="btn flag" id="openChal"${inside ? "" : " disabled"}>${inside ? "Cheguei! Abrir desafio" : `Chega a menos de ${g.radius} m do posto`}</button>
+    <button class="btn flag" id="openChal"${inside ? "" : " disabled"}>${inside ? ic("flag") + "Cheguei! Abrir desafio" : ic("pin") + `Chega a menos de ${g.radius} m do posto`}</button>
     <label class="toggle"><input type="checkbox" id="simT"${S.simulate ? " checked" : ""}> Simular posição (toca no mapa) · só para testes</label>
     ${g.recovery ? `<div class="note">Código de recuperação <b>${esc(g.recovery)}</b> · usa-o com o teu nome para retomar noutro telemóvel</div>` : ""}`;
   $("#playBack").onclick = () => show("home");
@@ -902,7 +931,7 @@ function showFinish(rank){
   openSheet(`<div class="label">${esc(g.game_name)}</div><h2 style="font-size:40px">Tesouro encontrado!</h2>
     <div class="stat">${rank ? `<div><div class="label">Lugar</div><span class="big">${rank}º</span></div>` : ""}
       <div><div class="label">Tempo</div><span class="big">${fmtDur(dur)}</span></div></div>
-    <button class="btn flag" id="finBoard">Ver classificação</button>`);
+    <button class="btn flag" id="finBoard">${ic("trophy")}Ver classificação</button>`);
   $("#finBoard").onclick = () => { closeSheet(); openBoard(g.code); };
   store.del("goodhunt_session");
 }
