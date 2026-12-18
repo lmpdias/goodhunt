@@ -7,17 +7,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>GoodHunt</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Saira+Condensed:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 /* Layout: ecrã cheio de mapa com painéis de topo e de fundo, como uma prancheta de orientação */
 :root{
+  --u:8px;
   --bg:#EEF2EF; --surface:#FFFFFF; --ink:#14231C; --muted:#56665D; --line:#D3DCD6;
   --flag:#EE6A1F; --flag-ink:#FFFFFF; --ok:#1E7F47; --bad:#B8362A; --you:#1F5FD1;
   --display:"Saira Condensed","Arial Narrow",Arial,sans-serif;
   --body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --u:4px; /* unidade de referência: tamanhos e espaços novos em múltiplos de 4 px */
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
@@ -48,10 +52,11 @@ textarea{resize:vertical;min-height:72px}
 .banner{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--muted)}
 .banner b{color:var(--ink)}
 .card{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.brand{display:flex;align-items:center;gap:14px}
-.brand h1{font-size:52px}
-.brand p{margin:2px 0 0;color:var(--muted)}
-.flagmark{width:46px;height:46px;flex:none;border:2.5px solid var(--ink);background:linear-gradient(135deg,#fff 50%,var(--flag) 50%);border-radius:3px}
+/* Unidade de referência da interface: 8px (--u). Tamanhos e espaços novos em múltiplos dela. */
+.brand{display:flex;flex-direction:column;align-items:center;gap:var(--u);text-align:center}
+.brand h1{line-height:0}
+.brand img{width:calc(var(--u)*30);height:calc(var(--u)*30);max-width:70vw;max-height:70vw;display:block}
+.brand p{margin:0;color:var(--muted)}
 .resume{display:flex;flex-direction:column;gap:8px}
 .resume button{justify-content:space-between}
 
@@ -106,35 +111,35 @@ tr.done td.pos{color:var(--flag)}
 .bar i{display:block;height:100%;background:var(--flag)}
 
 /* Backoffice */
-.games{display:flex;flex-direction:column;gap:calc(var(--u)*3)}
-.game{gap:calc(var(--u)*3)}
-.game-head{display:flex;align-items:flex-start;gap:calc(var(--u)*3)}
+.games{display:flex;flex-direction:column;gap:calc(var(--u)*2)}
+.game{gap:calc(var(--u)*2)}
+.game-head{display:flex;align-items:flex-start;gap:calc(var(--u)*2)}
 .game-head .grow{flex:1;min-width:0}
 .game-head h3{font-size:24px;overflow-wrap:anywhere}
 .game-code{font-family:var(--display);font-weight:800;font-size:24px;line-height:1.05;letter-spacing:.08em;color:var(--flag)}
-.game-meta{font-size:14px;color:var(--muted);margin-top:var(--u)}
-.game-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--u)*2)}
-.game-actions .btn{min-height:40px;padding:var(--u) calc(var(--u)*2);font-size:14px;border-radius:calc(var(--u)*2)}
+.game-meta{font-size:14px;color:var(--muted);margin-top:calc(var(--u)/2)}
+.game-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--u)}
+.game-actions .btn{min-height:calc(var(--u)*5);padding:calc(var(--u)/2) var(--u);font-size:14px;border-radius:var(--u)}
 .game-actions .del{color:var(--bad)}
 @media (min-width:480px){.game-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.pin{font-family:var(--display);font-weight:800;font-size:32px;letter-spacing:.4em;text-align:center;padding:calc(var(--u)*2)}
+.pin{font-family:var(--display);font-weight:800;font-size:32px;letter-spacing:.4em;text-align:center;padding:var(--u)}
 a.btn{text-decoration:none}
 .game-actions .track{grid-column:1/-1}
 @media (min-width:480px){.game-actions .track{grid-column:auto}}
 .ctl.done .f{background:linear-gradient(135deg,#fff 50%,var(--ok) 50%)}
 .ctl.done .n{background:var(--ok)}
 .team{display:flex;flex-direction:column;align-items:center}
-.team .dot{width:calc(var(--u)*7);height:calc(var(--u)*7);border-radius:50%;background:var(--you);color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);display:grid;place-items:center;font:700 14px/1 var(--body)}
-.team .n{margin-top:var(--u);background:var(--you);color:#fff;font:700 12px/1 var(--body);padding:var(--u) calc(var(--u)*1.5);border-radius:calc(var(--u)*1.5);white-space:nowrap}
+.team .dot{width:calc(var(--u)*4);height:calc(var(--u)*4);border-radius:50%;background:var(--you);color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);display:grid;place-items:center;font:700 14px/1 var(--body)}
+.team .n{margin-top:calc(var(--u)/2);background:var(--you);color:#fff;font:700 12px/1 var(--body);padding:calc(var(--u)/2) calc(var(--u)/2);border-radius:calc(var(--u)/2);white-space:nowrap}
 .team.stale{opacity:.5}
 .team.fin .dot,.team.fin .n{background:var(--flag)}
-.teams{display:flex;flex-direction:column;gap:var(--u);max-height:calc(var(--u)*40);overflow-y:auto}
-.teams button{display:flex;align-items:center;gap:calc(var(--u)*3);background:transparent;border:0;border-bottom:1px solid var(--line);padding:calc(var(--u)*2) 0;text-align:left;cursor:pointer}
+.teams{display:flex;flex-direction:column;gap:calc(var(--u)/2);max-height:calc(var(--u)*20);overflow-y:auto}
+.teams button{display:flex;align-items:center;gap:calc(var(--u)*2);background:transparent;border:0;border-bottom:1px solid var(--line);padding:var(--u) 0;text-align:left;cursor:pointer}
 .teams button .grow{flex:1;min-width:0}
-.teams .k{width:calc(var(--u)*6);height:calc(var(--u)*6);flex:none;border-radius:50%;background:var(--you);color:#fff;display:grid;place-items:center;font:700 12px/1 var(--body)}
+.teams .k{width:calc(var(--u)*3);height:calc(var(--u)*3);flex:none;border-radius:50%;background:var(--you);color:#fff;display:grid;place-items:center;font:700 12px/1 var(--body)}
 .teams .k.fin{background:var(--flag)}
-.solvers{display:flex;flex-direction:column;gap:calc(var(--u)*2);margin:0;padding:0;list-style:none}
-.solvers li{display:flex;justify-content:space-between;gap:calc(var(--u)*3);border-bottom:1px solid var(--line);padding-bottom:calc(var(--u)*2)}
+.solvers{display:flex;flex-direction:column;gap:var(--u);margin:0;padding:0;list-style:none}
+.solvers li{display:flex;justify-content:space-between;gap:calc(var(--u)*2);border-bottom:1px solid var(--line);padding-bottom:var(--u)}
 
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:max(16px,calc(env(safe-area-inset-top) + 16px));z-index:2000;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
@@ -144,7 +149,7 @@ a.btn{text-decoration:none}
 
 <!-- INÍCIO -->
 <section id="home" class="screen"><div class="scroll"><div class="wrap">
-  <div class="brand"><div class="flagmark" aria-hidden="true"></div><div><h1>GoodHunt</h1><p>Caça ao tesouro de posto em posto</p></div></div>
+  <div class="brand"><h1><img src="icons/logo.webp" alt="GoodHunt" width="240" height="240"></h1><p>Caça ao tesouro de posto em posto</p></div>
   <div id="modeBanner" class="banner"></div>
   <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Equipa Lobo"></div>
   <div class="card">
