@@ -36,6 +36,6 @@ O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/p
 
 ## Testar
 
-- **Modo demo:** abre o `index.html` num servidor local (por exemplo `npx serve .`), apaga temporariamente o URL e a chave do bloco `CONFIG` e usa "Simular posição" para andar no mapa.
+- **Modo demo:** abre o `index.html` num servidor local (por exemplo `npx serve .`), apaga temporariamente o URL e a chave do bloco `CONFIG` liga "Permitir Simular posição" no editor do jogo e usa "Simular posição" para andar no mapa.
 - **Servidor:** testa as funções num Postgres local com o papel `anon` antes de aplicar no Supabase.
 - Não deixes jogos de teste no Supabase real. Se criares algum, apaga-o no fim.

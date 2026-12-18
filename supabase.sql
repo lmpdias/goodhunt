@@ -57,6 +57,8 @@ end $$;
 
 -- O organizador escolhe se o jogo aparece na lista do ecrã inicial
 alter table games add column if not exists listed boolean not null default true;
+-- "Simular posição" (tocar no mapa para mudar de posição) só aparece nos jogos em que o organizador a ativa
+alter table games add column if not exists allow_simulate boolean not null default false;
 
 -- Última posição conhecida de cada equipa, para o organizador acompanhar o jogo
 alter table players add column if not exists last_lat  double precision;
@@ -106,7 +108,7 @@ begin
     'finished', pl.finished_at is not null,
     'started_at', pl.started_at, 'finished_at', pl.finished_at,
     'locked_until', pl.locked_until, 'recovery', pl.recovery,
-    'wrong', pl.wrong_count, 'score', pl.score,
+    'wrong', pl.wrong_count, 'score', pl.score, 'simulate', g.allow_simulate,
     'target', case when t.id is null then null
                    else jsonb_build_object('lat', t.lat, 'lng', t.lng) end
   );
@@ -360,7 +362,7 @@ begin
   return jsonb_build_object('games', coalesce((
     select jsonb_agg(jsonb_build_object(
              'code', g.code, 'name', g.name, 'radius', g.radius_m, 'created_at', g.created_at,
-             'listed', g.listed,
+             'listed', g.listed, 'simulate', g.allow_simulate,
              'points',   (select count(*) from points  where game_id = g.id),
              'players',  (select count(*) from players where game_id = g.id),
              'finished', (select count(*) from players where game_id = g.id and finished_at is not null))
@@ -376,6 +378,7 @@ begin
   select * into g from games where code = upper(trim(p_code));
   if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
   return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'listed', g.listed,
+    'simulate', g.allow_simulate,
     'players', (select count(*) from players where game_id = g.id),
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
@@ -458,6 +461,17 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Liga ou desliga "Simular posição" num jogo
+create or replace function admin_set_simulate(p_pin text, p_code text, p_simulate boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin);
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  update games set allow_simulate = coalesce(p_simulate, false) where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- Lista pública do ecrã inicial: só nome, código e número de postos, nunca coordenadas
 create or replace function list_games()
 returns jsonb language sql stable security definer set search_path = public as $$
@@ -491,7 +505,8 @@ revoke all on function create_game(text, int, jsonb), join_game(text, text), get
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
   report_position(uuid, float8, float8, float8),
-  admin_set_listed(text, text, boolean), list_games() from public;
+  admin_set_listed(text, text, boolean), list_games(),
+  admin_set_simulate(text, text, boolean) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
   leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
@@ -499,4 +514,5 @@ grant execute on function create_game(text, int, jsonb), join_game(text, text), 
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
   report_position(uuid, float8, float8, float8),
-  admin_set_listed(text, text, boolean), list_games() to anon, authenticated;
+  admin_set_listed(text, text, boolean), list_games(),
+  admin_set_simulate(text, text, boolean) to anon, authenticated;

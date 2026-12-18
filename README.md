@@ -11,7 +11,7 @@ O conceito e o estado do projeto estão em [docs/projeto.md](docs/projeto.md). A
 
 Se apagares o URL e a chave do bloco `CONFIG`, a app arranca em modo demo: tudo fica guardado no próprio telemóvel. Serve para experimentar o fluxo completo de organizar, jogar e ver a classificação, mas organizador e jogadores têm de usar o mesmo aparelho.
 
-O GPS do browser só funciona em HTTPS, por isso publica primeiro no GitHub Pages (passo 3) e abre o link no telemóvel. Em casa, liga "Simular posição" e toca no mapa para "andar" até aos postos.
+O GPS do browser só funciona em HTTPS, por isso publica primeiro no GitHub Pages (passo 3) e abre o link no telemóvel. Em casa, liga "Permitir Simular posição" no editor do jogo, depois "Simular posição" no mapa do jogador, e toca no mapa para "andar" até aos postos.
 
 ## 2. Jogar em grupo (modo online): já configurado
 
@@ -61,7 +61,7 @@ O botão **Área do organizador** no ecrã inicial abre https://lmpdias.github.i
 
 ## Limites deste protótipo
 
-- **Simulação de posição**: a opção "Simular posição" existe para testes e tem de ser retirada antes de um evento real. Mesmo sem ela, apps que falsificam o GPS continuam a funcionar.
+- **Simulação de posição**: "Simular posição" só aparece nos jogos em que o organizador a liga no editor (desligada por defeito). Desliga-a antes de um evento real. Mesmo sem ela, apps que falsificam o GPS continuam a funcionar: o servidor não distingue uma posição verdadeira de uma falsa.
 - **Sem contas**: os jogadores entram só com um nome.
 - **Classificação**: atualiza de 5 em 5 segundos, sem tempo real "push".
 - **Mapa offline**: o mapa precisa de rede para carregar.

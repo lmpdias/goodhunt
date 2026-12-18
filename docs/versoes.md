@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.16.0 | 18/12/2026 | "Simular posição" só nos jogos em que o organizador a liga no editor (desligada por defeito). |
 | 1.15.0 | 18/12/2026 | Ecrã inicial com a lista de jogos a decorrer (o organizador escolhe no editor quais aparecem) e sem os atalhos de classificação, que estão na área do organizador. |
 | 1.14.0 | 18/12/2026 | Versão e data no rodapé do ecrã inicial, com aviso quando há uma versão nova publicada. |
 | 1.13.0 | 18/12/2026 | Editor de postos só fecha pelos botões e pergunta se grava. |
