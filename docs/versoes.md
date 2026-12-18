@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.18.0 | 18/12/2026 | Botão para terminar o jogo a meio e para o fechar no fim; entrar outra vez num jogo já terminado começa um jogo novo. |
 | 1.17.0 | 18/12/2026 | Custo para abrir a Hint em cada posto; a classificação mostra em que tentativa cada equipa acertou cada posto e se abriu a Hint. |
 | 1.16.0 | 18/12/2026 | "Simular posição" só nos jogos em que o organizador a liga no editor (desligada por defeito). |
 | 1.15.0 | 18/12/2026 | Ecrã inicial com a lista de jogos a decorrer (o organizador escolhe no editor quais aparecem) e sem os atalhos de classificação, que estão na área do organizador. |

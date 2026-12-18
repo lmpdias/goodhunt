@@ -243,7 +243,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.17.0";
+const APP_VERSION = "1.18.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -670,9 +670,18 @@ $("#joinBtn").addEventListener("click", async () => {
   if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome primeiro."); }
   if (code.length !== 6) { $("#joinCode").focus(); return toast("O código tem 6 caracteres."); }
   store.set("goodhunt_nick", nick);
-  // Se este telemóvel já está a jogar este jogo, retoma em vez de criar um jogador novo
+  // Se este telemóvel está a meio deste jogo, retoma; se já o terminou, começa um jogo novo
   const token = savedTokens()[code];
-  if (token) { try { if (await resumeGame(code, token)) return toast("Retomaste o teu jogo."); } catch(err) { return; } }
+  if (token) {
+    try {
+      const st = await API.getState(token);
+      if (!st.finished) { startPlay(st); return toast("Retomaste o teu jogo."); }
+      forgetToken(code);
+    } catch(err) {
+      if (!isUnknownPlayer(err)) return toast("Sem ligação ao servidor. O teu progresso está guardado: tenta outra vez daqui a pouco.", 5000);
+      forgetToken(code);
+    }
+  }
   try {
     const st = await API.joinGame(code, nick); startPlay(st);
     toast(`O teu código de recuperação é ${st.recovery}. Fica no fundo do ecrã.`, 6000);
@@ -1049,8 +1058,10 @@ function renderPlayHud(){
       <div class="grow"><div class="label">${esc(g.game_name)} · ${esc(g.code)}</div>
         <h3 style="font-size:26px">${g.finished ? "Terminado" : last ? "Último posto: o tesouro" : `Posto ${g.step+1} de ${g.total}`}</h3></div>
       <button class="iconbtn" id="playBoard" aria-label="Classificação" title="Classificação">${ic("trophy")}</button>
+      <button class="iconbtn" id="playQuit" aria-label="${g.finished ? "Fechar o jogo" : "Terminar o jogo"}" title="${g.finished ? "Fechar o jogo" : "Terminar o jogo"}">${ic("logout")}</button>
     </div>`;
-  $("#bottomPanel").innerHTML = g.finished ? `<button class="btn flag" id="seeBoard">${ic("trophy")}Ver classificação</button>` : `
+  $("#bottomPanel").innerHTML = g.finished ? `<button class="btn flag" id="seeBoard">${ic("trophy")}Ver classificação</button>
+    <button class="btn ghost" id="closeGame">${ic("close")}Fechar o jogo</button>` : `
     <div class="stat">
       <div><div class="label">Distância</div><span class="big">${d == null ? "—" : d < 1000 ? Math.round(d) : (d/1000).toFixed(2)}</span> <span class="unit">${d == null ? "à espera de GPS" : d < 1000 ? "m" : "km"}</span></div>
       ${g.score != null ? `<div><div class="label">Pontos</div><span class="big">${g.score}</span></div>` : ""}
@@ -1061,7 +1072,9 @@ function renderPlayHud(){
     ${g.recovery ? `<div class="note">Código de recuperação <b>${esc(g.recovery)}</b> · usa-o com o teu nome para retomar noutro telemóvel</div>` : ""}`;
   $("#playBack").onclick = () => show("home");
   $("#playBoard").onclick = () => openBoard(g.code);
+  $("#playQuit").onclick = g.finished ? closeGame : askQuit;
   if ($("#seeBoard")) $("#seeBoard").onclick = () => openBoard(g.code);
+  if ($("#closeGame")) $("#closeGame").onclick = closeGame;
   if ($("#openChal")) $("#openChal").onclick = openChallenge;
   if ($("#simT")) $("#simT").onchange = e => { S.simulate = e.target.checked; toast(S.simulate ? "Toca no mapa para mudar a tua posição." : "A usar o GPS real."); };
 }
@@ -1134,9 +1147,34 @@ function showFinish(rank){
     <div class="stat">${rank ? `<div><div class="label">Lugar</div><span class="big">${rank}º</span></div>` : ""}
       <div><div class="label">Tempo</div><span class="big">${fmtDur(dur)}</span></div>
       ${g.score != null ? `<div><div class="label">Pontos</div><span class="big">${g.score}</span></div>` : ""}</div>
-    <button class="btn flag" id="finBoard">${ic("trophy")}Ver classificação</button>`);
+    <button class="btn flag" id="finBoard">${ic("trophy")}Ver classificação</button>
+    <button class="btn ghost" id="finClose">${ic("close")}Fechar o jogo</button>`);
   $("#finBoard").onclick = () => { closeSheet(); openBoard(g.code); };
+  $("#finClose").onclick = () => { closeSheet(); closeGame(); };
   store.del("goodhunt_session");
+}
+
+/* Terminar a meio ou fechar no fim: o telemóvel esquece a chave deste jogo e volta ao início.
+   O jogador continua no servidor (e na classificação); só regressa com o código de recuperação. */
+function askQuit(){
+  const g = S.game;
+  openSheet(`<div class="label">${esc(g.game_name)} · ${esc(g.code)}</div><h2>Terminar o jogo?</h2>
+    <p class="qtext small">Sais do jogo neste telemóvel. Ficas na classificação com ${g.step} de ${g.total} postos${g.score != null ? ` e ${g.score} pontos` : ""}, sem tempo final.</p>
+    ${g.recovery ? `<p class="note" style="margin:0">Para voltar mais tarde usa "Já começaste este jogo noutro telemóvel?" com o teu nome e o código de recuperação <b>${esc(g.recovery)}</b>.</p>` : ""}
+    <button class="btn flag" id="quitYes">${ic("logout")}Terminar e sair</button>
+    <button class="btn ghost" id="quitNo">${ic("play")}Continuar a jogar</button>`);
+  $("#quitYes").onclick = () => { closeSheet(); closeGame(); toast("Saíste do jogo. Podes entrar noutro ou jogar este de novo."); };
+  $("#quitNo").onclick = () => closeSheet();
+}
+function closeGame(){
+  const g = S.game; if (!g) return show("home");
+  forgetToken(g.code);
+  S.game = null; S.lastTargetKey = null; S.simulate = false;
+  if (S.watchId != null) { navigator.geolocation.clearWatch(S.watchId); S.watchId = null; }
+  try { S.wakeLock?.release(); } catch(e) {} S.wakeLock = null;
+  layers?.clearLayers();
+  $("#joinCode").value = g.code;
+  show("home");
 }
 
 /* ===== CLASSIFICAÇÃO ===== */
