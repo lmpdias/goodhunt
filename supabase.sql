@@ -250,7 +250,7 @@ begin
     return jsonb_build_object('ok', false, 'distance', round(d));
   end if;
   opened := exists (select 1 from attempts where player_id = pl.id and seq = t.seq and hint_at is not null);
-  return jsonb_build_object('ok', true, 'distance', round(d),
+  return jsonb_build_object('ok', true, 'distance', round(d), 'seq', t.seq,
     'question', t.question, 'options', t.options,
     'has_hint', t.hint is not null, 'hint_cost', t.hint_cost,
     'hint', case when opened then t.hint end,
@@ -258,12 +258,18 @@ begin
 end $$;
 
 -- Abrir a Hint do posto atual: só junto ao posto, e desconta o custo uma vez
-create or replace function open_hint(p_token uuid, p_lat float8, p_lng float8)
+-- p_seq: o posto da pergunta que o telemóvel tem aberta. Uma equipa pode jogar em vários
+-- telemóveis; se outro já passou esse posto, devolve 'stale' em vez de contar para o seguinte.
+drop function if exists open_hint(uuid, float8, float8);
+create or replace function open_hint(p_token uuid, p_lat float8, p_lng float8, p_seq int default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare pl players; g games; t points; d float8; a attempts;
 begin
   select * into pl from players where token = p_token for update;
   if not found then raise exception 'Jogador desconhecido'; end if;
+  if p_seq is not null and p_seq <> pl.step + 1 then
+    return jsonb_build_object('stale', true, 'state', _state(pl));
+  end if;
   if pl.finished_at is not null then raise exception 'O jogo já terminou'; end if;
   select * into g from games where id = pl.game_id;
   select * into t from points where game_id = pl.game_id and seq = pl.step + 1;
@@ -279,12 +285,16 @@ begin
   return jsonb_build_object('hint', t.hint, 'state', _state(pl));
 end $$;
 
-create or replace function answer(p_token uuid, p_lat float8, p_lng float8, p_choice int)
+drop function if exists answer(uuid, float8, float8, int);
+create or replace function answer(p_token uuid, p_lat float8, p_lng float8, p_choice int, p_seq int default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare pl players; g games; t points; d float8; total int; rnk int;
 begin
   select * into pl from players where token = p_token for update;
   if not found then raise exception 'Jogador desconhecido'; end if;
+  if p_seq is not null and p_seq <> pl.step + 1 then
+    return jsonb_build_object('correct', false, 'stale', true, 'state', _state(pl));
+  end if;
   if pl.finished_at is not null then
     return jsonb_build_object('correct', true, 'state', _state(pl));
   end if;
@@ -492,7 +502,7 @@ begin
       from points p where p.game_id = g.id), '[]'::jsonb),
     'players', coalesce((select jsonb_agg(jsonb_build_object(
         'id', pl.id, 'nickname', pl.nickname, 'step', pl.step, 'wrong', pl.wrong_count,
-        'score', pl.score,
+        'score', pl.score, 'recovery', pl.recovery,
         'started_at', pl.started_at, 'finished_at', pl.finished_at,
         'lat', pl.last_lat, 'lng', pl.last_lng, 'acc', pl.last_acc, 'last_seen', pl.last_seen)
         order by pl.finished_at asc nulls last, pl.step desc, pl.started_at)
@@ -548,20 +558,20 @@ revoke all on function _recovery_code() from public, anon, authenticated;
 revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
   from public, anon, authenticated;
 revoke all on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
-  check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
+  check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
   leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
   report_position(uuid, float8, float8, float8),
   admin_set_listed(text, text, boolean), list_games(),
-  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8) from public;
+  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
-  check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
+  check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
   leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
   report_position(uuid, float8, float8, float8),
   admin_set_listed(text, text, boolean), list_games(),
-  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8) to anon, authenticated;
+  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int) to anon, authenticated;
