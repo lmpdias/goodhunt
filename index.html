@@ -61,6 +61,8 @@ textarea{resize:vertical;min-height:72px}
 .brand p{margin:0;color:var(--muted)}
 .resume{display:flex;flex-direction:column;gap:8px}
 .stack{display:flex;flex-direction:column;gap:12px}
+.appver{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--u);min-height:calc(var(--u)*3);font-size:12px;line-height:calc(var(--u)*2);color:var(--muted)}
+.appver .linkbtn{font-size:12px;align-self:center}
 .linkbtn{background:none;border:0;padding:0;color:var(--muted);font-size:14px;text-decoration:underline;cursor:pointer;align-self:flex-start}
 .resume button{justify-content:flex-start;text-align:left}
 
@@ -185,6 +187,7 @@ a.btn{text-decoration:none}
     <a class="btn" href="#admin" data-ic="map">Área do organizador</a>
   </div>
   <div id="resume" class="resume"></div>
+  <footer class="appver"><span id="appVer"></span><button class="linkbtn" id="appUpd" hidden>Há uma versão nova: atualizar</button></footer>
 </div></div></section>
 
 <!-- BACKOFFICE DO ORGANIZADOR (#admin) -->
@@ -225,6 +228,12 @@ a.btn{text-decoration:none}
 /* ===== CONFIGURAÇÃO =====
    Vazio = modo demo (tudo fica neste dispositivo).
    Preenche com os dados do teu projeto Supabase (Project Settings > API) para jogar em grupo. */
+/* ===== VERSÃO =====
+   Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
+   1.x.0 = funcionalidade nova; 1.x.y = correção. */
+const APP_VERSION = "1.14.0";
+const APP_DATE = "2026-12-18";
+
 const CONFIG = {
   SUPABASE_URL: "https://owbfigwczmvgwrbrnhfy.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93YmZpZ3djem12Z3dyYnJuaGZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIwNDg5OTksImV4cCI6MjEwNzYyNDk5OX0.RIFQ9VO1vo4AV126s54t735dfqMb6pI5KvtGQI8Mw5w",
@@ -1080,6 +1089,19 @@ $("#boardBack").onclick = () => {
   else if (S.backTo === "track" && S.track) openTrack(S.track.code);
   else show(S.backTo === "admin" || S.backTo === "org" ? "admin" : "home");
 };
+
+/* Versão no rodapé. Pede o index.html publicado sem cache e, se a versão for outra,
+   oferece atualizar: assim percebe-se logo se o GitHub Pages já serve a última publicação. */
+$("#appVer").textContent = `Versão ${APP_VERSION} · ${APP_DATE.split("-").reverse().join("/")}`;
+$("#appUpd").onclick = () => location.reload();
+(async () => {
+  if (location.protocol === "file:") return;
+  try {
+    const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
+    const m = (await r.text()).match(/const APP_VERSION = "([^"]+)"/);
+    if (m && m[1] !== APP_VERSION) { $("#appUpd").textContent = `Há uma versão nova (${m[1]}): atualizar`; $("#appUpd").hidden = false; }
+  } catch(e) {}
+})();
 
 if (location.hash === "#admin") show("admin");
 else {

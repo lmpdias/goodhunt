@@ -17,11 +17,13 @@ O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/p
 | `manifest.webmanifest` | Nome, cores e ícones para instalar a app no telemóvel. |
 | `icons/` | Logótipo do ecrã inicial (`logo.webp`), favicon e ícones de instalação. Os PNG saem dos SVG; se mudares um SVG, gera de novo os PNG. |
 | `docs/projeto.md` | Conceito, viabilidade, estado e próximos passos. |
+| `docs/versoes.md` | Regras de numeração e histórico das versões. |
 | `docs/prints/` | Capturas de ecrã do organizador e do jogador. |
 
 ## Regras
 
 - **Publicação:** o GitHub Pages serve o branch `main` a partir da raiz. O `index.html` tem de ficar na raiz, senão o link https://lmpdias.github.io/goodhunt/ deixa de funcionar. Cada merge no `main` publica em cerca de um minuto.
+- **Versão:** cada pull request que muda a app sobe `APP_VERSION` e `APP_DATE` no `index.html` (o número do meio é o número do PR) e acrescenta uma linha ao histórico em [docs/versoes.md](docs/versoes.md). A versão aparece no rodapé do ecrã inicial.
 - **Sem build:** nada de bundlers, frameworks nem `node_modules`. Se um dia for preciso, é uma decisão a tomar antes, não durante uma tarefa.
 - **Proteção contra batota:** o telemóvel nunca recebe as coordenadas de postos futuros nem a resposta certa. Toda a validação de distância e de resposta acontece nas funções do `supabase.sql`. Qualquer alteração tem de manter isto.
 - **Base de dados:** as tabelas não têm políticas RLS de propósito; a app só chama funções `security definer`. Uma função nova tem de ter `set search_path` e `grant execute` explícito para `anon`.
