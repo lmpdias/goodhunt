@@ -256,7 +256,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.22.0";
+const APP_VERSION = "1.23.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -1328,13 +1328,18 @@ async function loadBoard(){
   try {
     const b = await API.leaderboard(S.boardCode);
     if (!b) { $("#boardTitle").textContent = "Jogo não encontrado"; $("#boardRows").innerHTML = ""; return; }
+    // O código da equipa deixa entrar na equipa, por isso só aparece ao organizador (vem do Ao vivo, com PIN)
+    const codes = {};
+    if (["admin", "track", "org"].includes(S.backTo) && adminPin()) {
+      try { (await API.adminTrack(adminPin(), S.boardCode)).players.forEach(x => { if (x.recovery) codes[x.nickname + "|" + x.started_at] = x.recovery; }); } catch(e) {}
+    }
     $("#boardTitle").textContent = b.game_name;
     const now = new Date(b.now);
     $("#boardRows").innerHTML = b.players.length ? b.players.map((p,i) => {
       const done = !!p.finished_at;
       const t = done ? fmtDur(new Date(p.finished_at) - new Date(p.started_at)) : fmtDur(now - new Date(p.started_at));
       return `<tr class="${done ? "done" : ""}"><td class="pos">${done ? i+1 : "–"}</td>
-        <td><b>${esc(p.nickname)}</b>${(p.members || []).length ? `<div class="note">${p.members.map(esc).join(", ")}</div>` : ""}<div class="bar"><i style="width:${Math.round(100*p.step/b.total)}%"></i></div>
+        <td><b>${esc(p.nickname)}</b>${codes[p.nickname + "|" + p.started_at] ? ` <span style="color:var(--muted);font-weight:400">(${esc(codes[p.nickname + "|" + p.started_at])})</span>` : ""}${(p.members || []).length ? `<div class="note">${p.members.map(esc).join(", ")}</div>` : ""}<div class="bar"><i style="width:${Math.round(100*p.step/b.total)}%"></i></div>
           ${(p.postos || []).length ? `<div class="tries">${p.postos.map(x => `<span class="${x.solved ? "" : "now"}" title="Posto ${x.seq}: ${x.solved ? `acertou à ${x.tries}.ª tentativa` : `${x.tries} erro${x.tries === 1 ? "" : "s"} até agora`}${x.hint ? ", abriu a Hint" : ""}">P${x.seq} · ${x.solved ? `${x.tries}.ª` : `${x.tries} erro${x.tries === 1 ? "" : "s"}`}${x.hint ? ic("bulb") : ""}</span>`).join("")}</div>` : ""}</td>
         <td>${p.step}/${b.total}</td>
         <td>${p.score ?? "—"}</td>
