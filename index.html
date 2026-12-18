@@ -115,6 +115,8 @@ textarea{resize:vertical;min-height:72px}
 .hint{background:var(--soft);border-radius:var(--u);padding:calc(var(--u)*1.5) calc(var(--u)*2);display:flex;flex-direction:column;gap:var(--u)}
 #pQ{min-height:calc(var(--u)*20)}
 #pH,#pK{min-height:calc(var(--u)*10)}
+.stack-sheet{display:flex;flex-direction:column;gap:calc(var(--u)*2)}
+.stack-sheet[hidden]{display:none}
 .pts{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*2)}
 
 /* Classificação */
@@ -487,9 +489,9 @@ function show(view){
   const hash = view === "admin" ? "#admin" : "";
   if (location.hash !== hash && (hash || location.hash === "#admin")) history.replaceState(null, "", hash || location.pathname + location.search);
 }
-function openSheet(html){ S.onSheetClose = null; $("#sheetBody").innerHTML = html; $("#sheet").hidden = false; }
+function openSheet(html){ S.onSheetClose = null; S.sheetModal = false; $("#sheetBody").innerHTML = html; $("#sheet").hidden = false; }
 function closeSheet(){ $("#sheet").hidden = true; clearInterval(S.lockTimer); const f = S.onSheetClose; S.onSheetClose = null; if (f) f(); }
-$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
+$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet" && !S.sheetModal) closeSheet(); });
 
 /* ===== MAPA ===== */
 function ensureMap(){
@@ -679,8 +681,11 @@ function editPoint(idx, latlng){
   const p = idx != null ? S.draft.points[idx] : { lat:latlng.lat, lng:latlng.lng, question:"", options:["","","",""], correct:0, hint:"", conclusion:"", points_ok:PTS_OK, points_wrong:PTS_WRONG };
   const opts = [0,1,2,3].map(i => p.options[i] || "");
   openSheet(`
-    <div class="label">${idx != null ? "Posto " + (idx+1) : "Novo posto " + (S.draft.points.length+1)}</div>
-    <h2>Desafio</h2>
+    <div id="pEdit" class="stack-sheet">
+    <div class="panel-head">
+      <button class="iconbtn" id="pBack" aria-label="Voltar" title="Voltar">${ic("back")}</button>
+      <div class="grow"><div class="label">${idx != null ? "Posto " + (idx+1) : "Novo posto " + (S.draft.points.length+1)}</div><h2>Desafio</h2></div>
+    </div>
     <div class="field"><label class="label" for="pQ">Pergunta</label><textarea id="pQ" placeholder="Ex.: Em que ano foi construída esta ponte?">${esc(p.question)}</textarea>
       <div class="note">Os endereços (https://… ou www.…) ficam clicáveis e abrem noutra janela.</div></div>
     <div class="field"><div class="label">Opções · marca a certa</div>
@@ -695,10 +700,24 @@ function editPoint(idx, latlng){
     <div class="field"><label class="label" for="pK">Conclusão · opcional</label><textarea id="pK" placeholder="Texto mostrado depois de acertar, antes de revelar o posto seguinte">${esc(p.conclusion)}</textarea></div>
     <p class="note" style="margin:0">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</p>
     <div class="row">
-      ${idx != null ? `<button class="btn ghost" id="pDel" style="color:var(--bad)">${ic("trash")}Apagar posto</button>` : `<button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button>`}
+      ${idx != null ? `<button class="btn ghost" id="pDel" style="color:var(--bad)">${ic("trash")}Apagar posto</button>` : `<button class="btn ghost" id="pCancel">${ic("close")}Cancelar</button>`}
       <button class="btn flag" id="pSave">${ic("check")}Guardar</button>
+    </div>
+    </div>
+    <div id="pAsk" class="stack-sheet" hidden>
+      <div class="label">${idx != null ? "Posto " + (idx+1) : "Novo posto " + (S.draft.points.length+1)}</div>
+      <h2>Gravar as alterações?</h2>
+      <p class="note" style="margin:0">Mudaste este posto. Se saíres sem gravar, as alterações perdem-se.</p>
+      <button class="btn flag" id="pAskSave">${ic("check")}Gravar</button>
+      <button class="btn ghost" id="pAskDrop" style="color:var(--bad)">${ic("trash")}Sair sem gravar</button>
+      <button class="btn ghost" id="pAskBack">${ic("edit")}Continuar a editar</button>
     </div>`);
-  $("#pSave").onclick = () => {
+  // A janela de edição só fecha pelos botões: tocar fora não faz nada
+  S.sheetModal = true;
+  const form = () => JSON.stringify([$("#pQ").value, ...[0,1,2,3].map(i => $("#pO"+i).value),
+    document.querySelector('input[name=pC]:checked').value, $("#pH").value, $("#pOk").value, $("#pBad").value, $("#pK").value]);
+  const initial = form();
+  const save = () => {
     const q = $("#pQ").value.trim();
     const raw = [0,1,2,3].map(i => $("#pO"+i).value.trim());
     const chosen = +document.querySelector('input[name=pC]:checked').value;
@@ -714,6 +733,14 @@ function editPoint(idx, latlng){
     if (idx != null) S.draft.points[idx] = np; else S.draft.points.push(np);
     saveDraft(); closeSheet(); renderOrg();
   };
+  const ask = on => { $("#pEdit").hidden = on; $("#pAsk").hidden = !on; $("#sheetBody").scrollTop = 0; };
+  const leave = () => { if (form() === initial) closeSheet(); else ask(true); };
+  $("#pBack").onclick = leave;
+  if ($("#pCancel")) $("#pCancel").onclick = leave;
+  $("#pSave").onclick = save;
+  $("#pAskSave").onclick = () => { ask(false); save(); };
+  $("#pAskDrop").onclick = () => closeSheet();
+  $("#pAskBack").onclick = () => ask(false);
   if ($("#pDel")) $("#pDel").onclick = () => { S.draft.points.splice(idx,1); saveDraft(); closeSheet(); renderOrg(); };
   setTimeout(() => $("#pQ").focus(), 50);
 }
