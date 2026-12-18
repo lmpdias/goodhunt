@@ -1,0 +1,34 @@
+# Versões
+
+A versão aparece no rodapé do ecrã inicial, com a data da publicação. Serve para saber se o telemóvel já está a ver a última publicação: o GitHub Pages guarda a página em cache até 10 minutos.
+
+A app também pede a página publicada sem cache ao abrir. Se a versão publicada for outra, o rodapé mostra "Há uma versão nova: atualizar".
+
+## Regras
+
+- A versão está em `APP_VERSION` e a data em `APP_DATE`, no início do script do `index.html`. São o único sítio onde se mudam.
+- Cada pull request que muda a app sobe a versão. O número do meio é o número do pull request: o PR #14 publica a 1.14.0.
+- Uma correção a seguir, no mesmo dia e sem PR novo, sobe só o último número (1.14.1).
+- Cada versão nova acrescenta uma linha no topo da lista abaixo.
+
+## Histórico
+
+| Versão | Data | O que mudou |
+| :---- | :---- | :---- |
+| 1.14.0 | 18/12/2026 | Versão e data no rodapé do ecrã inicial, com aviso quando há uma versão nova publicada. |
+| 1.13.0 | 18/12/2026 | Editor de postos só fecha pelos botões e pergunta se grava. |
+| 1.12.0 | 18/12/2026 | Pontos definidos em cada posto. |
+| 1.11.0 | 18/12/2026 | Hint, Conclusão, links clicáveis e pontos por posto. |
+| 1.10.0 | 18/12/2026 | Ações de cada jogo numa só linha. |
+| 1.9.0 | 18/12/2026 | Ícones nos botões. |
+| 1.8.0 | 18/12/2026 | Inverter o percurso: só o sentido ou o sentido e os postos. |
+| 1.7.0 | 18/12/2026 | Tema claro e mais limpo. |
+| 1.6.0 | 18/12/2026 | Novo texto de entrada: Segue as pistas, encontra o tesouro. |
+| 1.5.0 | 18/12/2026 | Retomar um jogo interrompido e nome no cartão Jogar. |
+| 1.4.0 | 18/12/2026 | Área do organizador: acompanhar cada jogo no mapa. |
+| 1.3.0 | 18/12/2026 | Logótipo no ecrã inicial, favicon e ícones para instalar a app. |
+| 1.2.0 | 18/12/2026 | Área do organizador: listar, editar, duplicar e apagar jogos com PIN. |
+| 1.1.0 | 17/12/2026 | Nome mudado de Rasto para GoodHunt e repositório arrumado. |
+| 1.0.0 | 15/10/2026 | Protótipo: app PWA, base de dados Supabase e instruções. |
+
+As versões anteriores à 1.14.0 foram numeradas depois, a partir do histórico do repositório; não aparecem na app.
