@@ -55,7 +55,7 @@ O botão **Área do organizador** no ecrã inicial abre https://lmpdias.github.i
 
 - O telemóvel nunca recebe as coordenadas de todos os postos. Recebe só as do posto atual.
 - O servidor mede a distância antes de mostrar a pergunta e volta a medir antes de aceitar a resposta.
-- A resposta certa nunca sai do servidor. Uma resposta errada tira os pontos definidos no posto e bloqueia o jogador durante 30 segundos, para que não possa tentar todas as opções seguidas.
+- A resposta certa nunca sai do servidor. Uma resposta errada tira os pontos definidos no posto (por omissão, acertar vale 5 e cada erro tira 2) e bloqueia o jogador durante 30 segundos, para que não possa tentar todas as opções seguidas.
 - O ranking usa a hora do servidor, não a do telemóvel.
 
 ## Limites deste protótipo

@@ -28,8 +28,9 @@ create table if not exists points (
 alter table points add column if not exists hint       text;
 alter table points add column if not exists conclusion text;
 -- Pontos de cada posto: quanto vale acertar e quanto desconta cada resposta errada
-alter table points add column if not exists points_ok    int not null default 10 check (points_ok between 0 and 1000);
+alter table points add column if not exists points_ok    int not null default 5  check (points_ok between 0 and 1000);
 alter table points add column if not exists points_wrong int not null default 2  check (points_wrong between 0 and 1000);
+alter table points alter column points_ok set default 5;
 
 create table if not exists players (
   id           uuid primary key default gen_random_uuid(),
@@ -150,7 +151,7 @@ begin
     if (p->>'correct')::int not between 0 and jsonb_array_length(p->'options') - 1 then
       raise exception 'O posto % não tem resposta certa válida', i;
     end if;
-    if coalesce((p->>'points_ok')::int, 10) not between 0 and 1000
+    if coalesce((p->>'points_ok')::int, 5) not between 0 and 1000
        or coalesce((p->>'points_wrong')::int, 2) not between 0 and 1000 then
       raise exception 'Os pontos do posto % têm de estar entre 0 e 1000', i;
     end if;
@@ -158,7 +159,7 @@ begin
     values (p_game, i, (p->>'lat')::float8, (p->>'lng')::float8,
             trim(p->>'question'), p->'options', (p->>'correct')::int,
             nullif(trim(p->>'hint'), ''), nullif(trim(p->>'conclusion'), ''),
-            coalesce((p->>'points_ok')::int, 10), coalesce((p->>'points_wrong')::int, 2));
+            coalesce((p->>'points_ok')::int, 5), coalesce((p->>'points_wrong')::int, 2));
   end loop;
 end $$;
 

@@ -268,7 +268,7 @@ function linkify(s){
   });
 }
 // Pontos de cada posto quando o organizador não os define (iguais aos defaults do servidor)
-const PTS_OK = 10, PTS_WRONG = 2;
+const PTS_OK = 5, PTS_WRONG = 2;
 const ptsOk = p => p.points_ok ?? PTS_OK, ptsWrong = p => p.points_wrong ?? PTS_WRONG;
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
