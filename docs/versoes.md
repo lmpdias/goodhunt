@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.20.0 | 18/12/2026 | Equipas com vários jogadores: quem entra cria uma equipa ou junta-se a uma com o código da equipa, cada um com o seu nome. No Ao vivo aparece cada jogador no mapa, com a cor da equipa, e quem acertou cada posto. |
 | 1.19.0 | 18/12/2026 | Equipa em vários telemóveis: cada resposta e Hint diz a que posto se refere, e os telemóveis da equipa atualizam sozinhos a cada 5 segundos. Código de recuperação de cada equipa no Ao vivo. |
 | 1.18.0 | 18/12/2026 | Botão para terminar o jogo a meio e para o fechar no fim; entrar outra vez num jogo já terminado começa um jogo novo. |
 | 1.17.0 | 18/12/2026 | Custo para abrir a Hint em cada posto; a classificação mostra em que tentativa cada equipa acertou cada posto e se abriu a Hint. |

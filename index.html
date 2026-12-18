@@ -65,6 +65,9 @@ textarea{resize:vertical;min-height:72px}
 .pick .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .pick .c{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.08em;color:var(--flag)}
 .pick[aria-pressed=true]{border-color:var(--flag);box-shadow:0 0 0 1px var(--flag)}
+.seg{display:flex;gap:var(--u)}
+.seg button{flex:1 1 0;min-height:calc(var(--u)*6);padding:var(--u);border:1.5px solid var(--line);border-radius:var(--u);background:var(--surface);color:var(--ink);font:600 15px/1.2 var(--body);cursor:pointer}
+.seg button[aria-pressed=true]{border-color:var(--flag);box-shadow:0 0 0 1px var(--flag);color:var(--flag)}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:0 var(--u);border-radius:calc(var(--u)/2);border:1px solid var(--line);color:var(--muted);margin-left:calc(var(--u)/2)}
 .stack{display:flex;flex-direction:column;gap:12px}
 .appver{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--u);min-height:calc(var(--u)*3);font-size:12px;line-height:calc(var(--u)*2);color:var(--muted)}
@@ -182,15 +185,15 @@ a.btn{text-decoration:none}
   <div id="modeBanner" class="banner"></div>
   <div class="card">
     <h3 style="font-size:24px">Jogar</h3>
-    <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Equipa Lobo"></div>
+    <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Ana"></div>
     <div class="field" id="gamePick" hidden><div class="label">Jogos a decorrer · toca para escolher</div><div class="picks" id="picks"></div></div>
     <div class="field"><label class="label" for="joinCode">Código do jogo</label><input id="joinCode" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
+    <div class="field"><div class="label" id="teamModeL">Equipa</div>
+      <div class="seg" id="teamMode" role="group" aria-labelledby="teamModeL"><button type="button" data-m="new" aria-pressed="true">Criar equipa</button><button type="button" data-m="join" aria-pressed="false">Juntar-me a uma</button></div></div>
+    <div class="field" id="teamNewF"><label class="label" for="teamName">Nome da equipa</label><input id="teamName" maxlength="30" placeholder="Ex.: Equipa Lobo"></div>
+    <div class="field" id="teamJoinF" hidden><label class="label" for="teamCode">Código da equipa</label><input id="teamCode" maxlength="4" autocapitalize="characters" placeholder="Ex.: V5VH" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700">
+      <p class="note" style="margin:0">Pede-o a quem criou a equipa. Também serve para voltares ao jogo noutro telemóvel: usa o mesmo nome.</p></div>
     <button class="btn flag" id="joinBtn" data-ic="play">Entrar no jogo</button>
-    <button class="linkbtn" id="recToggle" aria-expanded="false">Já começaste este jogo noutro telemóvel?</button>
-    <div id="recBox" class="stack" hidden>
-      <div class="field"><label class="label" for="recCode">Código de recuperação</label><input id="recCode" maxlength="4" autocapitalize="characters" placeholder="Ex.: V5VH" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
-      <button class="btn ghost" id="recBtn" data-ic="resume">Retomar o jogo</button>
-    </div>
   </div>
   <div class="card">
     <h3 style="font-size:24px">Organizar</h3>
@@ -226,7 +229,7 @@ a.btn{text-decoration:none}
 <!-- CLASSIFICAÇÃO -->
 <section id="board" class="screen" hidden><div class="scroll"><div class="wrap">
   <div class="panel-head"><button class="iconbtn" id="boardBack" aria-label="Voltar" data-ic="back"></button><div class="grow"><div class="label">Classificação · <span id="boardCode"></span></div><h2 id="boardTitle" style="font-size:32px">—</h2></div></div>
-  <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Jogador</th><th>Postos</th><th>Pontos</th><th style="text-align:right">Tempo</th></tr></thead><tbody id="boardRows"></tbody></table></div>
+  <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Equipa</th><th>Postos</th><th>Pontos</th><th style="text-align:right">Tempo</th></tr></thead><tbody id="boardRows"></tbody></table></div>
   <p class="note" id="boardNote">Atualiza sozinha a cada 5 segundos.</p>
   <p class="note">Por baixo de cada equipa: em que tentativa acertou cada posto (1.ª, 2.ª…), erros no posto em que está e <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-4px;color:var(--flag)"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg> quando abriu a Hint.</p>
 </div></div></section>
@@ -243,7 +246,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.19.0";
+const APP_VERSION = "1.20.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -326,6 +329,8 @@ async function rpcAdmin(fn, args){
 const OnlineAPI = {
   createGame: (name, radius, points) => rpc("create_game", { p_name:name, p_radius:radius, p_points:points }),
   joinGame:   (code, nick) => rpc("join_game", { p_code:code, p_nickname:nick }),
+  createTeam: (code, team, nick) => rpc("create_team", { p_code:code, p_team:team, p_player:nick }),
+  joinTeam:   (code, teamCode, nick) => rpc("join_team", { p_code:code, p_team_code:teamCode, p_player:nick }),
   getState:   (token) => rpc("get_state", { p_token:token }),
   checkIn:    (token, lat, lng) => rpc("check_in", { p_token:token, p_lat:lat, p_lng:lng }),
   openHint:   (token, lat, lng, seq) => rpc("open_hint", { p_token:token, p_lat:lat, p_lng:lng, p_seq:seq ?? null }),
@@ -351,20 +356,23 @@ const LocalAPI = (() => {
   const KEY = "goodhunt_demo_db";
   const LOCK_MS = 30000;
   let mem = null;
-  const db = () => { if (!mem) { mem = store.get(KEY); if (!mem || !mem.games) mem = { games:{}, players:{} }; } return mem; };
+  const db = () => { if (!mem) { mem = store.get(KEY); if (!mem || !mem.games) mem = { games:{}, players:{} }; mem.members = mem.members || {}; } return mem; };
   const save = () => store.set(KEY, mem);
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
   const codeN = n => { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let c = ""; for (let i=0;i<n;i++) c += a[Math.floor(Math.random()*a.length)]; return c; };
   const code6 = () => codeN(6);
   const now = () => new Date().toISOString();
-  function state(pl){
-    const g = db().games[pl.code], t = g.points[pl.step];
+  // Como no servidor: a chave pode ser de um jogador da equipa (members) ou da própria equipa
+  const teamMembers = pl => Object.values(db().members).filter(m => m.team === pl.token).sort((a,b) => a.joined_at.localeCompare(b.joined_at));
+  function state(pl, token){
+    const g = db().games[pl.code], t = g.points[pl.step], m = token && db().members[token];
     return { token:pl.token, nickname:pl.nickname, code:g.code, game_name:g.name, radius:g.radius,
       total:g.points.length, step:pl.step, finished:!!pl.finished_at, started_at:pl.started_at,
       finished_at:pl.finished_at, locked_until:pl.locked_until, recovery:pl.recovery,
-      wrong:pl.wrong_count, score:pl.score ?? 0, simulate:g.allow_simulate === true, target: t ? { lat:t.lat, lng:t.lng } : null };
+      wrong:pl.wrong_count, score:pl.score ?? 0, simulate:g.allow_simulate === true, target: t ? { lat:t.lat, lng:t.lng } : null,
+      members:teamMembers(pl).map(x => x.name), ...(m ? { token:m.token, player:m.name } : {}) };
   }
-  function player(token){ const pl = db().players[token]; if (!pl) throw new Error("Jogador desconhecido"); return pl; }
+  function player(token){ const pl = db().players[token] || db().players[db().members[token]?.team]; if (!pl) throw new Error("Jogador desconhecido"); return pl; }
   function game(code){ const g = db().games[(code||"").trim().toUpperCase()]; if (!g) throw new Error("Jogo não encontrado"); return g; }
   // Igual ao _insert_points do servidor: pista e conclusão vazias ficam null
   const cleanPoints = pts => pts.map(p => ({ ...p, question:(p.question||"").trim(),
@@ -389,7 +397,29 @@ const LocalAPI = (() => {
     },
     async getState(token){
       const pl = player(token); if (!pl.recovery) { pl.recovery = codeN(4); save(); }
-      return state(pl);
+      return state(pl, token);
+    },
+    async createTeam(code, team, nick){
+      const g = db().games[(code||"").trim().toUpperCase()];
+      if (!g) throw new Error("Código de jogo não encontrado");
+      team = (team||"").trim().slice(0,30); nick = (nick||"").trim().slice(0,30);
+      if (!team) throw new Error("Indica o nome da equipa");
+      if (!nick) throw new Error("Indica o teu nome");
+      const pls = Object.values(db().players).filter(p => p.code === g.code);
+      if (pls.some(p => !p.finished_at && p.nickname.toLowerCase() === team.toLowerCase())) throw new Error("Já há uma equipa com esse nome a jogar. Escolhe outro ou junta-te a ela com o código da equipa.");
+      let rec; do rec = codeN(4); while (pls.some(p => p.recovery === rec));
+      const pl = { token:uid(), code:g.code, nickname:team, step:0, wrong_count:0, score:0, locked_until:null, started_at:now(), finished_at:null, recovery:rec };
+      const m = { token:uid(), team:pl.token, name:nick, joined_at:now() };
+      db().players[pl.token] = pl; db().members[m.token] = m; save(); return state(pl, m.token);
+    },
+    async joinTeam(code, teamCode, nick){
+      nick = (nick||"").trim().slice(0,30); if (!nick) throw new Error("Indica o teu nome");
+      const c = (code||"").trim().toUpperCase(), r = (teamCode||"").trim().toUpperCase();
+      const pl = Object.values(db().players).filter(p => p.code === c && p.recovery === r).sort((a,b) => b.started_at.localeCompare(a.started_at))[0];
+      if (!pl) throw new Error("Código de equipa errado");
+      let m = teamMembers(pl).find(x => x.name.toLowerCase() === nick.toLowerCase());
+      if (!m) { m = { token:uid(), team:pl.token, name:nick, joined_at:now() }; db().members[m.token] = m; save(); }
+      return state(pl, m.token);
     },
     async recoverPlayer(code, nick, rec){
       const c = (code||"").trim().toUpperCase(), n = (nick||"").trim().slice(0,30).toLowerCase(), r = (rec||"").trim().toUpperCase();
@@ -400,7 +430,9 @@ const LocalAPI = (() => {
     },
     async checkIn(token, lat, lng){
       const pl = player(token); if (pl.finished_at) return { ok:false, finished:true };
-      Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() }); save();
+      Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() });
+      if (db().members[token]) Object.assign(db().members[token], { last_lat:lat, last_lng:lng, last_seen:now() });
+      save();
       const g = db().games[pl.code], t = g.points[pl.step], d = distM(lat, lng, t.lat, t.lng);
       if (d > g.radius) return { ok:false, distance:Math.round(d) };
       const opened = !!(pl.att && pl.att[pl.step + 1] && pl.att[pl.step + 1].hint);
@@ -409,39 +441,41 @@ const LocalAPI = (() => {
     },
     async openHint(token, lat, lng, seq){
       const pl = player(token);
-      if (seq != null && seq !== pl.step + 1) return { stale:true, state:state(pl) };
+      if (seq != null && seq !== pl.step + 1) return { stale:true, state:state(pl, token) };
       if (pl.finished_at) throw new Error("O jogo já terminou");
       const g = db().games[pl.code], t = g.points[pl.step];
       if (!t.hint) throw new Error("Este posto não tem Hint");
       if (distM(lat, lng, t.lat, t.lng) > g.radius) throw new Error("Estás fora do raio do posto");
       const a = att(pl, pl.step + 1);
       if (!a.hint) { a.hint = true; pl.score = (pl.score ?? 0) - hintCost(t); save(); }
-      return { hint:t.hint, state:state(pl) };
+      return { hint:t.hint, state:state(pl, token) };
     },
     async answer(token, lat, lng, choice, seq){
       const pl = player(token);
-      if (seq != null && seq !== pl.step + 1) return { correct:false, stale:true, state:state(pl) };
-      if (pl.finished_at) return { correct:true, state:state(pl) };
-      if (pl.locked_until && new Date(pl.locked_until) > new Date()) return { correct:false, locked_until:pl.locked_until, state:state(pl) };
+      if (seq != null && seq !== pl.step + 1) return { correct:false, stale:true, state:state(pl, token) };
+      if (pl.finished_at) return { correct:true, state:state(pl, token) };
+      if (pl.locked_until && new Date(pl.locked_until) > new Date()) return { correct:false, locked_until:pl.locked_until, state:state(pl, token) };
       const g = db().games[pl.code], t = g.points[pl.step];
       if (distM(lat, lng, t.lat, t.lng) > g.radius) throw new Error("Estás fora do raio do posto");
       if (choice !== t.correct) {
         pl.wrong_count++; att(pl, pl.step + 1).wrong++; pl.score = (pl.score ?? 0) - ptsWrong(t); pl.locked_until = new Date(Date.now() + LOCK_MS).toISOString(); save();
-        return { correct:false, locked_until:pl.locked_until, state:state(pl) };
+        return { correct:false, locked_until:pl.locked_until, state:state(pl, token) };
       }
       pl.solves = pl.solves || {}; pl.solves[pl.step + 1] = now();
+      if (db().members[token]) { pl.solvedBy = pl.solvedBy || {}; pl.solvedBy[pl.step + 1] = db().members[token].name; }
       pl.step++; pl.score = (pl.score ?? 0) + ptsOk(t); pl.locked_until = null; Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() });
       let rank = null;
       if (pl.step >= g.points.length) {
         pl.finished_at = now();
         rank = Object.values(db().players).filter(p => p.code === pl.code && p.finished_at && p.finished_at < pl.finished_at).length + 1;
       }
-      save(); return { correct:true, rank, conclusion:t.conclusion || null, state:state(pl) };
+      save(); return { correct:true, rank, conclusion:t.conclusion || null, state:state(pl, token) };
     },
     async leaderboard(code){
       const g = db().games[(code||"").trim().toUpperCase()]; if (!g) return null;
       const players = Object.values(db().players).filter(p => p.code === g.code)
         .map(p => ({ nickname:p.nickname, step:p.step, wrong:p.wrong_count, score:p.score ?? 0, started_at:p.started_at, finished_at:p.finished_at,
+          members:teamMembers(p).map(x => x.name),
           postos:Array.from({ length:Math.min(p.step + 1, g.points.length) }, (_, i) => i + 1)
             .filter(n => n <= p.step || (p.att && p.att[n]))
             .map(n => { const a = (p.att && p.att[n]) || { wrong:0, hint:false };
@@ -484,8 +518,9 @@ const LocalAPI = (() => {
       save(); return { code:c, name:d.games[c].name };
     },
     async reportPosition(token, lat, lng, acc){
-      const pl = db().players[token]; if (!pl) return;
-      Object.assign(pl, { last_lat:lat, last_lng:lng, last_acc:acc ?? null, last_seen:now() }); save();
+      const m = db().members[token], pl = db().players[token] || db().players[m?.team]; if (!pl) return;
+      const pos = { last_lat:lat, last_lng:lng, last_acc:acc ?? null, last_seen:now() };
+      Object.assign(pl, pos); if (m) Object.assign(m, pos); save();
     },
     async adminSetListed(pin, code, listed){ checkPin(pin); game(code).listed = listed !== false; save(); return { ok:true }; },
     async adminSetSimulate(pin, code, on){ checkPin(pin); game(code).allow_simulate = on === true; save(); return { ok:true }; },
@@ -499,9 +534,10 @@ const LocalAPI = (() => {
       const pls = Object.values(db().players).filter(p => p.code === g.code);
       return { code:g.code, name:g.name, radius:g.radius, now:now(),
         points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
-          solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1] }))
+          solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1], by:(x.solvedBy && x.solvedBy[i+1]) || null }))
             .sort((a,b) => a.solved_at.localeCompare(b.solved_at)) })),
         players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, score:x.score ?? 0, recovery:x.recovery ?? null, started_at:x.started_at,
+          members:teamMembers(x).map(m => ({ name:m.name, lat:m.last_lat ?? null, lng:m.last_lng ?? null, acc:m.last_acc ?? null, last_seen:m.last_seen ?? null })),
           finished_at:x.finished_at, lat:x.last_lat ?? null, lng:x.last_lng ?? null, acc:x.last_acc ?? null, last_seen:x.last_seen ?? null }))
           .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
             : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
@@ -656,23 +692,18 @@ $("#resume").addEventListener("click", async e => {
     try { if (!await resumeGame(sess.code, sess.token)) toast("Esse jogo já não existe no servidor."); } catch(err) {}
   }
 });
-$("#recToggle").addEventListener("click", () => {
-  const box = $("#recBox"); box.hidden = !box.hidden;
-  $("#recToggle").setAttribute("aria-expanded", String(!box.hidden));
-  if (!box.hidden) $("#recCode").focus();
-});
-$("#recBtn").addEventListener("click", async () => {
-  const nick = $("#nick").value.trim(), code = $("#joinCode").value.trim().toUpperCase(), rec = $("#recCode").value.trim().toUpperCase();
-  if (!nick) { $("#nick").focus(); return toast("Escreve o nome com que entraste no jogo."); }
-  if (code.length !== 6) { $("#joinCode").focus(); return toast("O código do jogo tem 6 caracteres."); }
-  if (rec.length !== 4) { $("#recCode").focus(); return toast("O código de recuperação tem 4 caracteres."); }
-  try { startPlay(await API.recoverPlayer(code, nick, rec)); toast("Jogo retomado."); } catch(err) { toast(err.message); }
-});
+// Criar equipa ou juntar-se a uma com o código da equipa
+function setTeamMode(m){
+  S.teamMode = m;
+  document.querySelectorAll("#teamMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === m)));
+  $("#teamNewF").hidden = m !== "new"; $("#teamJoinF").hidden = m !== "join";
+}
+$("#teamMode").addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (b) { setTeamMode(b.dataset.m); (b.dataset.m === "new" ? $("#teamName") : $("#teamCode")).focus(); } });
 $("#nick").addEventListener("change", () => store.set("goodhunt_nick", $("#nick").value.trim()));
 $("#joinBtn").addEventListener("click", async () => {
   const nick = $("#nick").value.trim(), code = $("#joinCode").value.trim().toUpperCase();
   if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome primeiro."); }
-  if (code.length !== 6) { $("#joinCode").focus(); return toast("O código tem 6 caracteres."); }
+  if (code.length !== 6) { $("#joinCode").focus(); return toast("O código do jogo tem 6 caracteres."); }
   store.set("goodhunt_nick", nick);
   // Se este telemóvel está a meio deste jogo, retoma; se já o terminou, começa um jogo novo
   const token = savedTokens()[code];
@@ -687,8 +718,17 @@ $("#joinBtn").addEventListener("click", async () => {
     }
   }
   try {
-    const st = await API.joinGame(code, nick); startPlay(st);
-    toast(`O teu código de recuperação é ${st.recovery}. Fica no fundo do ecrã.`, 6000);
+    if (S.teamMode === "join") {
+      const tc = $("#teamCode").value.trim().toUpperCase();
+      if (tc.length !== 4) { $("#teamCode").focus(); return toast("O código da equipa tem 4 caracteres."); }
+      const st = await API.joinTeam(code, tc, nick); startPlay(st);
+      toast(`Estás na equipa ${st.nickname}.`);
+    } else {
+      const team = $("#teamName").value.trim();
+      if (!team) { $("#teamName").focus(); return toast("Escreve o nome da equipa."); }
+      const st = await API.createTeam(code, team, nick); startPlay(st);
+      toast(`Equipa criada. O código da equipa é ${st.recovery}: dá-o aos colegas para se juntarem.`, 7000);
+    }
   } catch(err) { toast(err.message); }
 });
 
@@ -955,10 +995,13 @@ $("#gamesList").addEventListener("click", async e => {
   }
 });
 /* ===== ACOMPANHAR UM JOGO (organizador) ===== */
-function teamIcon(p, stale){
-  const ini = esc((p.nickname.trim()[0] || "?").toUpperCase());
-  return L.divIcon({ className:"", iconSize:[80,56], iconAnchor:[40,14],
-    html:`<div class="team${stale ? " stale" : ""}${p.finished_at ? " fin" : ""}"><div class="dot">${ini}</div><div class="n">${esc(p.nickname)}</div></div>` });
+// Cada equipa com a sua cor; os jogadores da equipa aparecem com a cor dela e o nome de cada um
+const TEAM_COLORS = ["#1F5FD1", "#7B3FC4", "#0E8A8A", "#C2307A", "#5B6B12", "#8A5A00"];
+const teamColor = i => TEAM_COLORS[i % TEAM_COLORS.length];
+function teamIcon(p, stale, color, who){
+  const ini = esc((p.nickname.trim()[0] || "?").toUpperCase()), st = p.finished_at ? "" : ` style="background:${color}"`;
+  return L.divIcon({ className:"", iconSize:[120,56], iconAnchor:[60,14],
+    html:`<div class="team${stale ? " stale" : ""}${p.finished_at ? " fin" : ""}"><div class="dot"${st}>${ini}</div><div class="n"${st}>${esc(who ? `${who} · ${p.nickname}` : p.nickname)}</div></div>` });
 }
 function ago(ms){
   const s = Math.max(0, Math.round(ms/1000));
@@ -999,11 +1042,16 @@ async function loadTrack(){
         html:`<div class="ctl${last ? " last" : ""}${n ? " done" : ""}"><div class="f"></div><div class="n">${last ? "Tesouro" : "Posto " + p.seq} · ${n}</div></div>` }) })
         .on("click", () => showPointSolvers(p, last)).addTo(layers);
     });
-    const withPos = d.players.filter(p => p.lat != null);
-    withPos.forEach(p => {
-      const stale = !p.last_seen || now - new Date(p.last_seen) > 120000;
-      L.marker([p.lat,p.lng], { icon:teamIcon(p, stale), zIndexOffset:1000 })
-        .on("click", () => toast(`${p.nickname}: ${p.finished_at ? "terminou" : `posto ${p.step+1} de ${total}`}, visto ${ago(now - new Date(p.last_seen))}.`)).addTo(layers);
+    // Um ponto por jogador; as equipas sem jogadores registados (versões antigas) têm um ponto só
+    const withPos = [];
+    d.players.forEach((p, i) => {
+      const ms = (p.members || []).filter(m => m.lat != null);
+      (ms.length ? ms.map(m => ({ ...m, who:m.name })) : p.lat != null ? [{ lat:p.lat, lng:p.lng, last_seen:p.last_seen }] : []).forEach(x => {
+        withPos.push(x);
+        const stale = !x.last_seen || now - new Date(x.last_seen) > 120000;
+        L.marker([x.lat,x.lng], { icon:teamIcon(p, stale, teamColor(i), x.who), zIndexOffset:1000 })
+          .on("click", () => toast(`${x.who ? x.who + ", da equipa " : ""}${p.nickname}: ${p.finished_at ? "terminou" : `posto ${p.step+1} de ${total}`}, visto ${ago(now - new Date(x.last_seen))}.`)).addTo(layers);
+      });
     });
     if (!S.track.fitted && (total || withPos.length)) {
       map.fitBounds(L.latLngBounds([...d.points.map(p => [p.lat,p.lng]), ...withPos.map(p => [p.lat,p.lng])]).pad(.2), { maxZoom:17 });
@@ -1014,8 +1062,8 @@ async function loadTrack(){
       ? `${d.players.length} equipa${d.players.length === 1 ? "" : "s"} · ${fin} ${fin === 1 ? "terminou" : "terminaram"} · ao vivo`
       : "Ainda nenhuma equipa entrou · ao vivo";
     $("#trackTeams").innerHTML = d.players.map((p, i) => `
-      <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}">${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
-        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.score != null ? ` · ${p.score} pontos` : ""}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}${p.recovery ? ` · recuperação <b>${esc(p.recovery)}</b>` : ""}</div></span>
+      <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}"${p.finished_at ? "" : ` style="background:${teamColor(i)}"`}>${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
+        <span class="grow"><b>${esc(p.nickname)}</b>${(p.members || []).length ? `<div class="note">${p.members.map(m => esc(m.name)).join(", ")}</div>` : ""}<div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.score != null ? ` · ${p.score} pontos` : ""}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}${p.recovery ? ` · código <b>${esc(p.recovery)}</b>` : ""}</div></span>
         <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>`).join("");
   } catch(err) { clearInterval(S.trackTimer); adminError(err); }
 }
@@ -1023,7 +1071,7 @@ function showPointSolvers(p, last){
   const list = p.solved_by;
   openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + p.seq}</div><p class="qtext">${linkify(p.question)}</p>
     ${list.length ? `<p class="note" style="margin:0">Descoberto por ${list.length} equipa${list.length === 1 ? "" : "s"}, por ordem de chegada:</p>
-      <ol class="solvers">${list.map((x, i) => `<li><span><b>${i+1}.</b> ${esc(x.nickname)}</span><span class="note">${new Date(x.solved_at).toLocaleTimeString("pt-PT")}</span></li>`).join("")}</ol>`
+      <ol class="solvers">${list.map((x, i) => `<li><span><b>${i+1}.</b> ${esc(x.nickname)}${x.by ? ` <span class="note">por ${esc(x.by)}</span>` : ""}</span><span class="note">${new Date(x.solved_at).toLocaleTimeString("pt-PT")}</span></li>`).join("")}</ol>`
       : `<p class="note" style="margin:0">Ainda nenhuma equipa descobriu este posto.</p>`}
     <button class="btn ghost" onclick="closeSheet()">${ic("close")}Fechar</button>`);
 }
@@ -1047,7 +1095,7 @@ async function syncGame(){
   let st; try { st = await API.getState(g.token); } catch(err) { return; }
   if (S.game !== g || S.busy || S.revealing) return;   // entretanto este telemóvel mexeu no jogo
   if (st.step !== g.step || st.finished) return teamMoved(st);
-  if (st.score !== g.score || st.locked_until !== g.locked_until) {
+  if (st.score !== g.score || st.locked_until !== g.locked_until || (st.members || []).length !== (g.members || []).length) {
     S.game = st; renderPlayHud();
     if ($(".answers") && st.locked_until && new Date(st.locked_until) > new Date()) startLock(st.locked_until);
   }
@@ -1094,7 +1142,7 @@ function renderPlayHud(){
     </div>
     <button class="btn flag" id="openChal"${inside ? "" : " disabled"}>${inside ? ic("flag") + "Cheguei! Abrir desafio" : ic("pin") + `Chega a menos de ${g.radius} m do posto`}</button>
     ${g.simulate ? `<label class="toggle"><input type="checkbox" id="simT"${S.simulate ? " checked" : ""}> Simular posição (toca no mapa) · só para testes</label>` : ""}
-    ${g.recovery ? `<div class="note">Código de recuperação <b>${esc(g.recovery)}</b> · usa-o com o teu nome para retomar noutro telemóvel</div>` : ""}`;
+    <div class="note">Equipa <b>${esc(g.nickname)}</b>${g.player ? ` · és ${esc(g.player)}` : ""}${(g.members || []).length > 1 ? ` · ${g.members.length} jogadores` : ""}${g.recovery ? ` · código da equipa <b>${esc(g.recovery)}</b>` : ""}</div>`;
   $("#playBack").onclick = () => show("home");
   $("#playBoard").onclick = () => openBoard(g.code);
   $("#playQuit").onclick = g.finished ? closeGame : askQuit;
@@ -1189,8 +1237,8 @@ function showFinish(rank){
 function askQuit(){
   const g = S.game;
   openSheet(`<div class="label">${esc(g.game_name)} · ${esc(g.code)}</div><h2>Terminar o jogo?</h2>
-    <p class="qtext small">Sais do jogo neste telemóvel. Ficas na classificação com ${g.step} de ${g.total} postos${g.score != null ? ` e ${g.score} pontos` : ""}, sem tempo final.</p>
-    ${g.recovery ? `<p class="note" style="margin:0">Para voltar mais tarde usa "Já começaste este jogo noutro telemóvel?" com o teu nome e o código de recuperação <b>${esc(g.recovery)}</b>.</p>` : ""}
+    <p class="qtext small">Sais do jogo neste telemóvel${(g.members || []).length > 1 ? "; os colegas continuam" : ""}. A equipa fica na classificação com ${g.step} de ${g.total} postos${g.score != null ? ` e ${g.score} pontos` : ""}, sem tempo final.</p>
+    ${g.recovery ? `<p class="note" style="margin:0">Para voltar mais tarde escolhe "Juntar-me a uma" com o código da equipa <b>${esc(g.recovery)}</b> e o mesmo nome.</p>` : ""}
     <button class="btn flag" id="quitYes">${ic("logout")}Terminar e sair</button>
     <button class="btn ghost" id="quitNo">${ic("play")}Continuar a jogar</button>`);
   $("#quitYes").onclick = () => { closeSheet(); closeGame(); toast("Saíste do jogo. Podes entrar noutro ou jogar este de novo."); };
@@ -1223,7 +1271,7 @@ async function loadBoard(){
       const done = !!p.finished_at;
       const t = done ? fmtDur(new Date(p.finished_at) - new Date(p.started_at)) : fmtDur(now - new Date(p.started_at));
       return `<tr class="${done ? "done" : ""}"><td class="pos">${done ? i+1 : "–"}</td>
-        <td><b>${esc(p.nickname)}</b><div class="bar"><i style="width:${Math.round(100*p.step/b.total)}%"></i></div>
+        <td><b>${esc(p.nickname)}</b>${(p.members || []).length ? `<div class="note">${p.members.map(esc).join(", ")}</div>` : ""}<div class="bar"><i style="width:${Math.round(100*p.step/b.total)}%"></i></div>
           ${(p.postos || []).length ? `<div class="tries">${p.postos.map(x => `<span class="${x.solved ? "" : "now"}" title="Posto ${x.seq}: ${x.solved ? `acertou à ${x.tries}.ª tentativa` : `${x.tries} erro${x.tries === 1 ? "" : "s"} até agora`}${x.hint ? ", abriu a Hint" : ""}">P${x.seq} · ${x.solved ? `${x.tries}.ª` : `${x.tries} erro${x.tries === 1 ? "" : "s"}`}${x.hint ? ic("bulb") : ""}</span>`).join("")}</div>` : ""}</td>
         <td>${p.step}/${b.total}</td>
         <td>${p.score ?? "—"}</td>
