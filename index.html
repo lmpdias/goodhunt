@@ -108,6 +108,13 @@ textarea{resize:vertical;min-height:72px}
 .result{font-size:18px;font-weight:700}
 .result.ok{color:var(--ok)}
 .result.bad{color:var(--bad)}
+/* Texto da pergunta, da pista e da conclusão: mantém as mudanças de linha e torna os links clicáveis */
+.qtext{margin:0;font-size:20px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+.qtext.small{font-size:16px}
+.qtext a{color:var(--you);text-decoration:underline}
+.hint{background:var(--soft);border-radius:var(--u);padding:calc(var(--u)*1.5) calc(var(--u)*2);display:flex;flex-direction:column;gap:var(--u)}
+#pQ{min-height:calc(var(--u)*20)}
+#pH,#pK{min-height:calc(var(--u)*10)}
 
 /* Classificação */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -202,7 +209,7 @@ a.btn{text-decoration:none}
 <!-- CLASSIFICAÇÃO -->
 <section id="board" class="screen" hidden><div class="scroll"><div class="wrap">
   <div class="panel-head"><button class="iconbtn" id="boardBack" aria-label="Voltar" data-ic="back"></button><div class="grow"><div class="label">Classificação · <span id="boardCode"></span></div><h2 id="boardTitle" style="font-size:32px">—</h2></div></div>
-  <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Jogador</th><th>Postos</th><th style="text-align:right">Tempo</th></tr></thead><tbody id="boardRows"></tbody></table></div>
+  <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Jogador</th><th>Postos</th><th>Pontos</th><th style="text-align:right">Tempo</th></tr></thead><tbody id="boardRows"></tbody></table></div>
   <p class="note" id="boardNote">Atualiza sozinha a cada 5 segundos.</p>
 </div></div></section>
 
@@ -245,11 +252,22 @@ const ICONS = {
   close:'<path d="M18 6 6 18M6 6l12 12"/>',
   flag:'<path d="M5 22V3"/><path d="M5 3h13l-3 5 3 5H5"/>',
   pin:'<path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
+  bulb:'<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
   swap:'<path d="M7 3 3 7l4 4M3 7h14"/><path d="m17 21 4-4-4-4M21 17H7"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 document.querySelectorAll("[data-ic]").forEach(b => b.insertAdjacentHTML("afterbegin", ic(b.dataset.ic)));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Texto do organizador em HTML seguro: escapa tudo e só depois transforma os endereços em links que abrem noutra janela
+function linkify(s){
+  return esc(s).replace(/\b(?:https?:\/\/|www\.)[^\s<]+/gi, m => {
+    const tail = (m.match(/(?:[.,;:!?)\]]|&quot;|&#39;)+$/) || [""])[0], url = m.slice(0, m.length - tail.length);
+    const href = /^www\./i.test(url) ? "https://" + url : url;
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
+  });
+}
+// 10 pontos por posto resolvido, menos 2 por cada resposta errada (igual ao _score do servidor)
+const scoreOf = (step, wrong) => step * 10 - wrong * 2;
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
@@ -314,17 +332,21 @@ const LocalAPI = (() => {
     const g = db().games[pl.code], t = g.points[pl.step];
     return { token:pl.token, nickname:pl.nickname, code:g.code, game_name:g.name, radius:g.radius,
       total:g.points.length, step:pl.step, finished:!!pl.finished_at, started_at:pl.started_at,
-      finished_at:pl.finished_at, locked_until:pl.locked_until, recovery:pl.recovery, target: t ? { lat:t.lat, lng:t.lng } : null };
+      finished_at:pl.finished_at, locked_until:pl.locked_until, recovery:pl.recovery,
+      wrong:pl.wrong_count, score:scoreOf(pl.step, pl.wrong_count), target: t ? { lat:t.lat, lng:t.lng } : null };
   }
   function player(token){ const pl = db().players[token]; if (!pl) throw new Error("Jogador desconhecido"); return pl; }
   function game(code){ const g = db().games[(code||"").trim().toUpperCase()]; if (!g) throw new Error("Jogo não encontrado"); return g; }
+  // Igual ao _insert_points do servidor: pista e conclusão vazias ficam null
+  const cleanPoints = pts => pts.map(p => ({ ...p, question:(p.question||"").trim(),
+    hint:(p.hint||"").trim() || null, conclusion:(p.conclusion||"").trim() || null }));
   function checkPin(pin){ if (pin !== "1234") throw new Error("PIN errado"); }   // no modo demo o PIN é fixo
   return {
     async createGame(name, radius, points){
       if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
       const d = db(); let c; do c = code6(); while (d.games[c]);
       const admin = uid();
-      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points, admin_token:admin, created_at:now() };
+      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points:cleanPoints(points), admin_token:admin, created_at:now() };
       save(); return { code:c, admin_token:admin, name:d.games[c].name };
     },
     async joinGame(code, nick){
@@ -350,7 +372,7 @@ const LocalAPI = (() => {
       Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() }); save();
       const g = db().games[pl.code], t = g.points[pl.step], d = distM(lat, lng, t.lat, t.lng);
       if (d > g.radius) return { ok:false, distance:Math.round(d) };
-      return { ok:true, distance:Math.round(d), question:t.question, options:t.options, locked_until:pl.locked_until };
+      return { ok:true, distance:Math.round(d), question:t.question, options:t.options, hint:t.hint || null, locked_until:pl.locked_until };
     },
     async answer(token, lat, lng, choice){
       const pl = player(token); if (pl.finished_at) return { correct:true, state:state(pl) };
@@ -368,12 +390,12 @@ const LocalAPI = (() => {
         pl.finished_at = now();
         rank = Object.values(db().players).filter(p => p.code === pl.code && p.finished_at && p.finished_at < pl.finished_at).length + 1;
       }
-      save(); return { correct:true, rank, state:state(pl) };
+      save(); return { correct:true, rank, conclusion:t.conclusion || null, state:state(pl) };
     },
     async leaderboard(code){
       const g = db().games[(code||"").trim().toUpperCase()]; if (!g) return null;
       const players = Object.values(db().players).filter(p => p.code === g.code)
-        .map(p => ({ nickname:p.nickname, step:p.step, wrong:p.wrong_count, started_at:p.started_at, finished_at:p.finished_at }))
+        .map(p => ({ nickname:p.nickname, step:p.step, wrong:p.wrong_count, score:scoreOf(p.step, p.wrong_count), started_at:p.started_at, finished_at:p.finished_at }))
         .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
           : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at));
       return { game_name:g.name, code:g.code, now:now(), total:g.points.length, players };
@@ -399,7 +421,7 @@ const LocalAPI = (() => {
     async adminSave(pin, code, name, radius, points){
       checkPin(pin); const g = game(code);
       if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
-      g.name = (name||"").trim() || "Caça ao tesouro"; g.radius = radius || g.radius; g.points = points;
+      g.name = (name||"").trim() || "Caça ao tesouro"; g.radius = radius || g.radius; g.points = cleanPoints(points);
       Object.values(db().players).forEach(p => {
         if (p.code === g.code && !p.finished_at && p.step >= points.length) { p.step = points.length - 1; p.locked_until = null; }
       });
@@ -422,7 +444,7 @@ const LocalAPI = (() => {
         points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
           solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1] }))
             .sort((a,b) => a.solved_at.localeCompare(b.solved_at)) })),
-        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, started_at:x.started_at,
+        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, score:scoreOf(x.step, x.wrong_count), started_at:x.started_at,
           finished_at:x.finished_at, lat:x.last_lat ?? null, lng:x.last_lng ?? null, acc:x.last_acc ?? null, last_seen:x.last_seen ?? null }))
           .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
             : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
@@ -463,8 +485,8 @@ function show(view){
   const hash = view === "admin" ? "#admin" : "";
   if (location.hash !== hash && (hash || location.hash === "#admin")) history.replaceState(null, "", hash || location.pathname + location.search);
 }
-function openSheet(html){ $("#sheetBody").innerHTML = html; $("#sheet").hidden = false; }
-function closeSheet(){ $("#sheet").hidden = true; clearInterval(S.lockTimer); }
+function openSheet(html){ S.onSheetClose = null; $("#sheetBody").innerHTML = html; $("#sheet").hidden = false; }
+function closeSheet(){ $("#sheet").hidden = true; clearInterval(S.lockTimer); const f = S.onSheetClose; S.onSheetClose = null; if (f) f(); }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 
 /* ===== MAPA ===== */
@@ -652,16 +674,19 @@ function drawOrgMap(){
   if (pts.length && !S.centered) { map.fitBounds(L.latLngBounds(pts.map(p => [p.lat,p.lng])).pad(.3), { maxZoom:17 }); S.centered = true; }
 }
 function editPoint(idx, latlng){
-  const p = idx != null ? S.draft.points[idx] : { lat:latlng.lat, lng:latlng.lng, question:"", options:["","","",""], correct:0 };
+  const p = idx != null ? S.draft.points[idx] : { lat:latlng.lat, lng:latlng.lng, question:"", options:["","","",""], correct:0, hint:"", conclusion:"" };
   const opts = [0,1,2,3].map(i => p.options[i] || "");
   openSheet(`
     <div class="label">${idx != null ? "Posto " + (idx+1) : "Novo posto " + (S.draft.points.length+1)}</div>
     <h2>Desafio</h2>
-    <div class="field"><label class="label" for="pQ">Pergunta</label><textarea id="pQ" placeholder="Ex.: Em que ano foi construída esta ponte?">${esc(p.question)}</textarea></div>
+    <div class="field"><label class="label" for="pQ">Pergunta</label><textarea id="pQ" placeholder="Ex.: Em que ano foi construída esta ponte?">${esc(p.question)}</textarea>
+      <div class="note">Os endereços (https://… ou www.…) ficam clicáveis e abrem noutra janela.</div></div>
     <div class="field"><div class="label">Opções · marca a certa</div>
       ${opts.map((o,i) => `<div class="opt"><input type="radio" name="pC" id="pC${i}" value="${i}"${i===p.correct?" checked":""} aria-label="Opção ${i+1} é a certa">
         <input id="pO${i}" placeholder="Opção ${i+1}${i>1?" (opcional)":""}" value="${esc(o)}"></div>`).join("")}
     </div>
+    <div class="field"><label class="label" for="pH">Hint · opcional</label><textarea id="pH" placeholder="Uma pista para ajudar a chegar à resposta certa">${esc(p.hint)}</textarea></div>
+    <div class="field"><label class="label" for="pK">Conclusão · opcional</label><textarea id="pK" placeholder="Texto mostrado depois de acertar, antes de revelar o posto seguinte">${esc(p.conclusion)}</textarea></div>
     <p class="note" style="margin:0">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</p>
     <div class="row">
       ${idx != null ? `<button class="btn ghost" id="pDel" style="color:var(--bad)">${ic("trash")}Apagar posto</button>` : `<button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button>`}
@@ -675,7 +700,8 @@ function editPoint(idx, latlng){
     if (!raw[chosen]) return toast("A opção marcada como certa está vazia.");
     const options = raw.filter(Boolean);
     if (options.length < 2) return toast("Preenche pelo menos 2 opções.");
-    const np = { lat:p.lat, lng:p.lng, question:q, options, correct:options.indexOf(raw[chosen]) };
+    const np = { lat:p.lat, lng:p.lng, question:q, options, correct:options.indexOf(raw[chosen]),
+      hint:$("#pH").value.trim(), conclusion:$("#pK").value.trim() };
     if (idx != null) S.draft.points[idx] = np; else S.draft.points.push(np);
     saveDraft(); closeSheet(); renderOrg();
   };
@@ -864,13 +890,13 @@ async function loadTrack(){
       : "Ainda nenhuma equipa entrou · ao vivo";
     $("#trackTeams").innerHTML = d.players.map((p, i) => `
       <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}">${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
-        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}</div></span>
+        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.score != null ? ` · ${p.score} pontos` : ""}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}</div></span>
         <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>`).join("");
   } catch(err) { clearInterval(S.trackTimer); adminError(err); }
 }
 function showPointSolvers(p, last){
   const list = p.solved_by;
-  openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + p.seq}</div><h2>${esc(p.question)}</h2>
+  openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + p.seq}</div><p class="qtext">${linkify(p.question)}</p>
     ${list.length ? `<p class="note" style="margin:0">Descoberto por ${list.length} equipa${list.length === 1 ? "" : "s"}, por ordem de chegada:</p>
       <ol class="solvers">${list.map((x, i) => `<li><span><b>${i+1}.</b> ${esc(x.nickname)}</span><span class="note">${new Date(x.solved_at).toLocaleTimeString("pt-PT")}</span></li>`).join("")}</ol>`
       : `<p class="note" style="margin:0">Ainda nenhuma equipa descobriu este posto.</p>`}
@@ -914,6 +940,7 @@ function renderPlayHud(){
   $("#bottomPanel").innerHTML = g.finished ? `<button class="btn flag" id="seeBoard">${ic("trophy")}Ver classificação</button>` : `
     <div class="stat">
       <div><div class="label">Distância</div><span class="big">${d == null ? "—" : d < 1000 ? Math.round(d) : (d/1000).toFixed(2)}</span> <span class="unit">${d == null ? "à espera de GPS" : d < 1000 ? "m" : "km"}</span></div>
+      ${g.score != null ? `<div><div class="label">Pontos</div><span class="big">${g.score}</span></div>` : ""}
       <div style="margin-left:auto;text-align:right">${S.acc != null ? `<span class="pill ${S.acc <= g.radius ? "ok" : "warn"}">GPS ±${Math.round(S.acc)} m</span>` : ""}</div>
     </div>
     <button class="btn flag" id="openChal"${inside ? "" : " disabled"}>${inside ? ic("flag") + "Cheguei! Abrir desafio" : ic("pin") + `Chega a menos de ${g.radius} m do posto`}</button>
@@ -933,9 +960,12 @@ async function openChallenge(){
     if (!r.ok) return toast(`Ainda estás a ${r.distance} m do posto.`);
     const last = S.game.step === S.game.total - 1;
     openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + (S.game.step+1)}</div>
-      <h2>${esc(r.question)}</h2>
+      <p class="qtext">${linkify(r.question)}</p>
+      ${r.hint ? `<button class="btn ghost" id="hintBtn">${ic("bulb")}Hint</button>
+        <div class="hint" id="hintBox" hidden><div class="label">Hint</div><p class="qtext small">${linkify(r.hint)}</p></div>` : ""}
       <div class="answers">${r.options.map((o,i) => `<button class="btn" data-i="${i}"><span class="k">${"ABCD"[i]}</span><span>${esc(o)}</span></button>`).join("")}</div>
       <div id="chalMsg" class="result" aria-live="polite"></div>`);
+    if ($("#hintBtn")) $("#hintBtn").onclick = () => { $("#hintBtn").hidden = true; $("#hintBox").hidden = false; };
     $(".answers").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) choose(+b.dataset.i); };
     if (r.locked_until) startLock(r.locked_until);
   } catch(err) { toast(err.message); }
@@ -948,19 +978,28 @@ function startLock(until){
     const left = Math.ceil((new Date(until) - Date.now()) / 1000);
     if (left <= 0) { clearInterval(S.lockTimer); btns.forEach(b => b.disabled = false); msg.className = "result"; msg.textContent = "Podes tentar outra vez."; return; }
     btns.forEach(b => b.disabled = true);
-    msg.className = "result bad"; msg.textContent = `Resposta errada. Tenta de novo daqui a ${left} s.`;
+    msg.className = "result bad"; msg.textContent = `Resposta errada: menos 2 pontos. Tenta de novo daqui a ${left} s.`;
   };
   tick(); S.lockTimer = setInterval(tick, 500);
 }
 async function choose(i){
   if (S.busy || !S.pos) return; S.busy = true;
   try {
+    const solved = S.game.step, wasLast = solved === S.game.total - 1;
     const r = await API.answer(S.game.token, S.pos.lat, S.pos.lng, i);
-    S.game = r.state;
-    if (!r.correct) { startLock(r.locked_until); return; }
-    closeSheet();
-    if (S.game.finished) { drawPlayMap(); showFinish(r.rank); }
-    else { drawPlayMap(); toast(S.game.step === S.game.total - 1 ? "Certo! O tesouro já está no mapa." : "Certo! O próximo posto já está no mapa."); }
+    if (!r.correct) { S.game = r.state; renderPlayHud(); startLock(r.locked_until); return; }
+    // O posto seguinte só aparece no mapa depois de ler a conclusão
+    const reveal = () => {
+      S.game = r.state; drawPlayMap();
+      if (S.game.finished) showFinish(r.rank);
+      else toast(S.game.step === S.game.total - 1 ? "Certo! O tesouro já está no mapa." : "Certo! O próximo posto já está no mapa.");
+    };
+    if (!r.conclusion) { closeSheet(); reveal(); return; }
+    openSheet(`<div class="label">${wasLast ? "Tesouro" : "Posto " + (solved+1)}</div><h2>Certo!</h2>
+      <p class="qtext">${linkify(r.conclusion)}</p>
+      <button class="btn flag" id="conclNext">${ic("next")}${r.state.finished ? "Continuar" : r.state.step === r.state.total - 1 ? "Ver o tesouro no mapa" : "Ver o próximo posto"}</button>`);
+    S.onSheetClose = reveal;
+    $("#conclNext").onclick = () => closeSheet();
   } catch(err) { toast(err.message); }
   finally { S.busy = false; }
 }
@@ -968,7 +1007,8 @@ function showFinish(rank){
   const g = S.game, dur = new Date(g.finished_at) - new Date(g.started_at);
   openSheet(`<div class="label">${esc(g.game_name)}</div><h2 style="font-size:40px">Tesouro encontrado!</h2>
     <div class="stat">${rank ? `<div><div class="label">Lugar</div><span class="big">${rank}º</span></div>` : ""}
-      <div><div class="label">Tempo</div><span class="big">${fmtDur(dur)}</span></div></div>
+      <div><div class="label">Tempo</div><span class="big">${fmtDur(dur)}</span></div>
+      ${g.score != null ? `<div><div class="label">Pontos</div><span class="big">${g.score}</span></div>` : ""}</div>
     <button class="btn flag" id="finBoard">${ic("trophy")}Ver classificação</button>`);
   $("#finBoard").onclick = () => { closeSheet(); openBoard(g.code); };
   store.del("goodhunt_session");
@@ -992,8 +1032,9 @@ async function loadBoard(){
       return `<tr class="${done ? "done" : ""}"><td class="pos">${done ? i+1 : "–"}</td>
         <td><b>${esc(p.nickname)}</b><div class="bar"><i style="width:${Math.round(100*p.step/b.total)}%"></i></div></td>
         <td>${p.step}/${b.total}</td>
+        <td>${p.score ?? scoreOf(p.step, p.wrong || 0)}</td>
         <td style="text-align:right">${t}${done ? "" : `<div class="note">a jogar</div>`}</td></tr>`;
-    }).join("") : `<tr><td colspan="4" class="note">Ainda ninguém entrou. Partilha o código <b>${esc(b.code)}</b>.</td></tr>`;
+    }).join("") : `<tr><td colspan="5" class="note">Ainda ninguém entrou. Partilha o código <b>${esc(b.code)}</b>.</td></tr>`;
   } catch(err) { $("#boardNote").textContent = "Sem ligação ao servidor. A tentar de novo…"; }
 }
 $("#boardBack").onclick = () => {

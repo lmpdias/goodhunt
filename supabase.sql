@@ -23,6 +23,10 @@ create table if not exists points (
   correct  int  not null,
   unique (game_id, seq)
 );
+-- Pista opcional (Hint) mostrada com a pergunta, e texto de conclusão mostrado
+-- depois de acertar, antes de revelar o posto seguinte
+alter table points add column if not exists hint       text;
+alter table points add column if not exists conclusion text;
 
 create table if not exists players (
   id           uuid primary key default gen_random_uuid(),
@@ -68,6 +72,12 @@ returns float8 language sql immutable set search_path = '' as $$
   ))
 $$;
 
+-- Pontuação: 10 pontos por posto resolvido, menos 2 por cada resposta errada (pode ficar negativa)
+create or replace function _score(p_step int, p_wrong int)
+returns int language sql immutable set search_path = '' as $$
+  select p_step * 10 - p_wrong * 2
+$$;
+
 -- Estado do jogador: só revela as coordenadas do posto atual
 create or replace function _state(pl players)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -83,6 +93,7 @@ begin
     'finished', pl.finished_at is not null,
     'started_at', pl.started_at, 'finished_at', pl.finished_at,
     'locked_until', pl.locked_until, 'recovery', pl.recovery,
+    'wrong', pl.wrong_count, 'score', _score(pl.step, pl.wrong_count),
     'target', case when t.id is null then null
                    else jsonb_build_object('lat', t.lat, 'lng', t.lng) end
   );
@@ -130,9 +141,10 @@ begin
     if (p->>'correct')::int not between 0 and jsonb_array_length(p->'options') - 1 then
       raise exception 'O posto % não tem resposta certa válida', i;
     end if;
-    insert into points (game_id, seq, lat, lng, question, options, correct)
+    insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion)
     values (p_game, i, (p->>'lat')::float8, (p->>'lng')::float8,
-            trim(p->>'question'), p->'options', (p->>'correct')::int);
+            trim(p->>'question'), p->'options', (p->>'correct')::int,
+            nullif(trim(p->>'hint'), ''), nullif(trim(p->>'conclusion'), ''));
   end loop;
 end $$;
 
@@ -204,7 +216,7 @@ begin
     return jsonb_build_object('ok', false, 'distance', round(d));
   end if;
   return jsonb_build_object('ok', true, 'distance', round(d),
-    'question', t.question, 'options', t.options, 'locked_until', pl.locked_until);
+    'question', t.question, 'options', t.options, 'hint', t.hint, 'locked_until', pl.locked_until);
 end $$;
 
 create or replace function answer(p_token uuid, p_lat float8, p_lng float8, p_choice int)
@@ -241,7 +253,7 @@ begin
     select count(*) + 1 into rnk from players
     where game_id = pl.game_id and finished_at is not null and finished_at < pl.finished_at;
   end if;
-  return jsonb_build_object('correct', true, 'rank', rnk, 'state', _state(pl));
+  return jsonb_build_object('correct', true, 'rank', rnk, 'conclusion', t.conclusion, 'state', _state(pl));
 end $$;
 
 -- Classificação: ordenada por quem terminou primeiro (hora do servidor)
@@ -253,7 +265,7 @@ returns jsonb language sql security definer set search_path = public as $$
     'players', coalesce((
       select jsonb_agg(jsonb_build_object(
                'nickname', p.nickname, 'step', p.step, 'wrong', p.wrong_count,
-               'started_at', p.started_at, 'finished_at', p.finished_at)
+               'score', _score(p.step, p.wrong_count), 'started_at', p.started_at, 'finished_at', p.finished_at)
              order by p.finished_at asc nulls last, p.step desc, p.started_at asc)
       from players p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code))
@@ -272,7 +284,8 @@ returns jsonb language sql security definer set search_path = public as $$
   select jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m,
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
-        'options', p.options, 'correct', p.correct) order by p.seq)
+        'options', p.options, 'correct', p.correct,
+        'hint', p.hint, 'conclusion', p.conclusion) order by p.seq)
       from points p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code)) and g.admin_token = p_admin_token
 $$;
@@ -345,7 +358,8 @@ begin
     'players', (select count(*) from players where game_id = g.id),
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
-        'options', p.options, 'correct', p.correct) order by p.seq)
+        'options', p.options, 'correct', p.correct,
+        'hint', p.hint, 'conclusion', p.conclusion) order by p.seq)
       from points p where p.game_id = g.id), '[]'::jsonb));
 end $$;
 
@@ -380,8 +394,8 @@ begin
   insert into games (code, name, radius_m)
   values (_new_code(), coalesce(nullif(trim(p_name), ''), src.name || ' (cópia)'), src.radius_m)
   returning * into g;
-  insert into points (game_id, seq, lat, lng, question, options, correct)
-  select g.id, seq, lat, lng, question, options, correct from points where game_id = src.id;
+  insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion)
+  select g.id, seq, lat, lng, question, options, correct, hint, conclusion from points where game_id = src.id;
   return jsonb_build_object('code', g.code, 'name', g.name);
 end $$;
 
@@ -404,6 +418,7 @@ begin
       from points p where p.game_id = g.id), '[]'::jsonb),
     'players', coalesce((select jsonb_agg(jsonb_build_object(
         'id', pl.id, 'nickname', pl.nickname, 'step', pl.step, 'wrong', pl.wrong_count,
+        'score', _score(pl.step, pl.wrong_count),
         'started_at', pl.started_at, 'finished_at', pl.finished_at,
         'lat', pl.last_lat, 'lng', pl.last_lng, 'acc', pl.last_acc, 'last_seen', pl.last_seen)
         order by pl.finished_at asc nulls last, pl.step desc, pl.started_at)
@@ -424,6 +439,7 @@ end $$;
 -- Permissões: a app (anon) só pode chamar estas funções
 revoke all on function _state(players) from public, anon, authenticated;
 revoke all on function _dist_m(float8, float8, float8, float8) from public, anon, authenticated;
+revoke all on function _score(int, int) from public, anon, authenticated;
 revoke all on function _recovery_code() from public, anon, authenticated;
 revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
   from public, anon, authenticated;
