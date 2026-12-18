@@ -185,15 +185,17 @@ a.btn{text-decoration:none}
   <div id="modeBanner" class="banner"></div>
   <div class="card">
     <h3 style="font-size:24px">Jogar</h3>
-    <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Ana"></div>
     <div class="field" id="gamePick" hidden><div class="label">Jogos a decorrer · toca para escolher</div><div class="picks" id="picks"></div></div>
     <div class="field"><label class="label" for="joinCode">Código do jogo</label><input id="joinCode" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
     <div class="field"><div class="label" id="teamModeL">Equipa</div>
-      <div class="seg" id="teamMode" role="group" aria-labelledby="teamModeL"><button type="button" data-m="new" aria-pressed="true">Criar equipa</button><button type="button" data-m="join" aria-pressed="false">Juntar-me a uma</button></div></div>
-    <div class="field" id="teamNewF"><label class="label" for="teamName">Nome da equipa</label><input id="teamName" maxlength="30" placeholder="Ex.: Equipa Lobo"></div>
+      <div class="seg" id="teamMode" role="group" aria-labelledby="teamModeL"><button type="button" data-m="new" aria-pressed="false">Criar equipa</button><button type="button" data-m="join" aria-pressed="false">Juntar-me a uma</button></div></div>
+    <div class="field" id="teamNewF" hidden><label class="label" for="teamName">Nome da equipa</label><input id="teamName" maxlength="30" placeholder="Ex.: Equipa Lobo"></div>
     <div class="field" id="teamJoinF" hidden><label class="label" for="teamCode">Código da equipa</label><input id="teamCode" maxlength="4" autocapitalize="characters" placeholder="Ex.: V5VH" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700">
       <p class="note" style="margin:0">Pede-o a quem criou a equipa. Também serve para voltares ao jogo noutro telemóvel: usa o mesmo nome.</p></div>
-    <button class="btn flag" id="joinBtn" data-ic="play">Entrar no jogo</button>
+    <div class="stack" id="playerF" hidden>
+      <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Ana"></div>
+      <button class="btn flag" id="joinBtn" data-ic="play">Entrar no jogo</button>
+    </div>
   </div>
   <div class="card">
     <h3 style="font-size:24px">Organizar</h3>
@@ -246,7 +248,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.20.0";
+const APP_VERSION = "1.21.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -661,7 +663,7 @@ function markPick(){
 $("#picks").addEventListener("click", e => {
   const b = e.target.closest(".pick"); if (!b) return;
   $("#joinCode").value = b.dataset.code; markPick();
-  if (!$("#nick").value.trim()) $("#nick").focus(); else $("#joinBtn").focus();
+  $("#teamMode").scrollIntoView({ block:"nearest", behavior:"smooth" });
 });
 $("#joinCode").addEventListener("input", markPick);
 /* Retomar: o progresso está no servidor; o telemóvel guarda só a chave do jogador de cada jogo */
@@ -696,14 +698,16 @@ $("#resume").addEventListener("click", async e => {
 function setTeamMode(m){
   S.teamMode = m;
   document.querySelectorAll("#teamMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === m)));
-  $("#teamNewF").hidden = m !== "new"; $("#teamJoinF").hidden = m !== "join";
+  $("#teamNewF").hidden = m !== "new"; $("#teamJoinF").hidden = m !== "join"; $("#playerF").hidden = !m;
 }
 $("#teamMode").addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (b) { setTeamMode(b.dataset.m); (b.dataset.m === "new" ? $("#teamName") : $("#teamCode")).focus(); } });
 $("#nick").addEventListener("change", () => store.set("goodhunt_nick", $("#nick").value.trim()));
 $("#joinBtn").addEventListener("click", async () => {
   const nick = $("#nick").value.trim(), code = $("#joinCode").value.trim().toUpperCase();
-  if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome primeiro."); }
-  if (code.length !== 6) { $("#joinCode").focus(); return toast("O código do jogo tem 6 caracteres."); }
+  if (code.length !== 6) { $("#joinCode").focus(); return toast("Escolhe um jogo da lista ou escreve o código do jogo (6 caracteres)."); }
+  if (S.teamMode === "new" && !$("#teamName").value.trim()) { $("#teamName").focus(); return toast("Escreve o nome da equipa."); }
+  if (S.teamMode === "join" && $("#teamCode").value.trim().length !== 4) { $("#teamCode").focus(); return toast("O código da equipa tem 4 caracteres."); }
+  if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome."); }
   store.set("goodhunt_nick", nick);
   // Se este telemóvel está a meio deste jogo, retoma; se já o terminou, começa um jogo novo
   const token = savedTokens()[code];
