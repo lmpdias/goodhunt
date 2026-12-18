@@ -243,7 +243,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.18.0";
+const APP_VERSION = "1.19.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -328,8 +328,8 @@ const OnlineAPI = {
   joinGame:   (code, nick) => rpc("join_game", { p_code:code, p_nickname:nick }),
   getState:   (token) => rpc("get_state", { p_token:token }),
   checkIn:    (token, lat, lng) => rpc("check_in", { p_token:token, p_lat:lat, p_lng:lng }),
-  openHint:   (token, lat, lng) => rpc("open_hint", { p_token:token, p_lat:lat, p_lng:lng }),
-  answer:     (token, lat, lng, choice) => rpc("answer", { p_token:token, p_lat:lat, p_lng:lng, p_choice:choice }),
+  openHint:   (token, lat, lng, seq) => rpc("open_hint", { p_token:token, p_lat:lat, p_lng:lng, p_seq:seq ?? null }),
+  answer:     (token, lat, lng, choice, seq) => rpc("answer", { p_token:token, p_lat:lat, p_lng:lng, p_choice:choice, p_seq:seq ?? null }),
   leaderboard:(code) => rpc("leaderboard", { p_code:code }),
   adminGame:  (code, adminToken) => rpc("admin_game", { p_code:code, p_admin_token:adminToken }),
   adminLogin: (pin) => rpcAdmin("admin_login", { p_pin:pin }),
@@ -404,11 +404,13 @@ const LocalAPI = (() => {
       const g = db().games[pl.code], t = g.points[pl.step], d = distM(lat, lng, t.lat, t.lng);
       if (d > g.radius) return { ok:false, distance:Math.round(d) };
       const opened = !!(pl.att && pl.att[pl.step + 1] && pl.att[pl.step + 1].hint);
-      return { ok:true, distance:Math.round(d), question:t.question, options:t.options, has_hint:!!t.hint, hint_cost:hintCost(t),
+      return { ok:true, distance:Math.round(d), seq:pl.step + 1, question:t.question, options:t.options, has_hint:!!t.hint, hint_cost:hintCost(t),
         hint:opened ? t.hint : null, points_ok:ptsOk(t), points_wrong:ptsWrong(t), locked_until:pl.locked_until };
     },
-    async openHint(token, lat, lng){
-      const pl = player(token); if (pl.finished_at) throw new Error("O jogo já terminou");
+    async openHint(token, lat, lng, seq){
+      const pl = player(token);
+      if (seq != null && seq !== pl.step + 1) return { stale:true, state:state(pl) };
+      if (pl.finished_at) throw new Error("O jogo já terminou");
       const g = db().games[pl.code], t = g.points[pl.step];
       if (!t.hint) throw new Error("Este posto não tem Hint");
       if (distM(lat, lng, t.lat, t.lng) > g.radius) throw new Error("Estás fora do raio do posto");
@@ -416,8 +418,10 @@ const LocalAPI = (() => {
       if (!a.hint) { a.hint = true; pl.score = (pl.score ?? 0) - hintCost(t); save(); }
       return { hint:t.hint, state:state(pl) };
     },
-    async answer(token, lat, lng, choice){
-      const pl = player(token); if (pl.finished_at) return { correct:true, state:state(pl) };
+    async answer(token, lat, lng, choice, seq){
+      const pl = player(token);
+      if (seq != null && seq !== pl.step + 1) return { correct:false, stale:true, state:state(pl) };
+      if (pl.finished_at) return { correct:true, state:state(pl) };
       if (pl.locked_until && new Date(pl.locked_until) > new Date()) return { correct:false, locked_until:pl.locked_until, state:state(pl) };
       const g = db().games[pl.code], t = g.points[pl.step];
       if (distM(lat, lng, t.lat, t.lng) > g.radius) throw new Error("Estás fora do raio do posto");
@@ -497,7 +501,7 @@ const LocalAPI = (() => {
         points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
           solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1] }))
             .sort((a,b) => a.solved_at.localeCompare(b.solved_at)) })),
-        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, score:x.score ?? 0, started_at:x.started_at,
+        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, score:x.score ?? 0, recovery:x.recovery ?? null, started_at:x.started_at,
           finished_at:x.finished_at, lat:x.last_lat ?? null, lng:x.last_lng ?? null, acc:x.last_acc ?? null, last_seen:x.last_seen ?? null }))
           .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
             : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
@@ -1011,7 +1015,7 @@ async function loadTrack(){
       : "Ainda nenhuma equipa entrou · ao vivo";
     $("#trackTeams").innerHTML = d.players.map((p, i) => `
       <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}">${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
-        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.score != null ? ` · ${p.score} pontos` : ""}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}</div></span>
+        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.score != null ? ` · ${p.score} pontos` : ""}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}${p.recovery ? ` · recuperação <b>${esc(p.recovery)}</b>` : ""}</div></span>
         <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>`).join("");
   } catch(err) { clearInterval(S.trackTimer); adminError(err); }
 }
@@ -1032,7 +1036,28 @@ function startPlay(state){
   store.set("goodhunt_session", { token:state.token, code:state.code });
   const t = savedTokens(); t[state.code] = state.token; store.set("goodhunt_tokens", t);
   show("play"); startGPS(); keepAwake(); drawPlayMap();
+  clearInterval(S.syncTimer); S.syncTimer = setInterval(syncGame, 5000);
   if (state.finished) showFinish(null);
+}
+/* Equipa em vários telemóveis: cada um pergunta ao servidor a cada 5 s em que posto está a equipa.
+   Se outro telemóvel acertou, fecha a pergunta aberta e mostra o posto seguinte. */
+async function syncGame(){
+  const g = S.game;
+  if (!g || g.finished || S.view !== "play" || S.busy || S.revealing || document.hidden) return;
+  let st; try { st = await API.getState(g.token); } catch(err) { return; }
+  if (S.game !== g || S.busy || S.revealing) return;   // entretanto este telemóvel mexeu no jogo
+  if (st.step !== g.step || st.finished) return teamMoved(st);
+  if (st.score !== g.score || st.locked_until !== g.locked_until) {
+    S.game = st; renderPlayHud();
+    if ($(".answers") && st.locked_until && new Date(st.locked_until) > new Date()) startLock(st.locked_until);
+  }
+}
+// O servidor já está noutro posto (outro telemóvel da equipa respondeu)
+function teamMoved(st){
+  if (!$("#sheet").hidden) { S.onSheetClose = null; closeSheet(); }
+  S.game = st; drawPlayMap();
+  if (st.finished) showFinish(null);
+  else toast(`A tua equipa já resolveu o posto noutro telemóvel. Segue para o ${st.step === st.total - 1 ? "tesouro" : "posto " + (st.step + 1)}.`, 5000);
 }
 function drawPlayMap(){
   const g = S.game; layers.clearLayers(); renderPlayHud();
@@ -1084,6 +1109,8 @@ async function openChallenge(){
     const r = await API.checkIn(S.game.token, S.pos.lat, S.pos.lng);
     if (r.finished) return showFinish(null);
     if (!r.ok) return toast(`Ainda estás a ${r.distance} m do posto.`);
+    if (r.seq && r.seq !== S.game.step + 1) { S.busy = false; return teamMoved(await API.getState(S.game.token)); }
+    S.chalSeq = r.seq ?? S.game.step + 1;
     const last = S.game.step === S.game.total - 1;
     S.chalWrong = r.points_wrong ?? PTS_WRONG;
     openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + (S.game.step+1)}</div>
@@ -1103,7 +1130,8 @@ async function openChallenge(){
 async function openHint(){
   if (!S.pos || S.busy) return; S.busy = true;
   try {
-    const r = await API.openHint(S.game.token, S.pos.lat, S.pos.lng);
+    const r = await API.openHint(S.game.token, S.pos.lat, S.pos.lng, S.chalSeq);
+    if (r.stale) return teamMoved(r.state);
     S.game = r.state; renderPlayHud();
     $("#hintTxt").innerHTML = linkify(r.hint); $("#hintBtn").hidden = true; $("#hintBox").hidden = false;
   } catch(err) { toast(err.message); }
@@ -1124,15 +1152,17 @@ async function choose(i){
   if (S.busy || !S.pos) return; S.busy = true;
   try {
     const solved = S.game.step, wasLast = solved === S.game.total - 1;
-    const r = await API.answer(S.game.token, S.pos.lat, S.pos.lng, i);
+    const r = await API.answer(S.game.token, S.pos.lat, S.pos.lng, i, S.chalSeq);
+    if (r.stale) return teamMoved(r.state);
     if (!r.correct) { S.game = r.state; renderPlayHud(); startLock(r.locked_until); return; }
     // O posto seguinte só aparece no mapa depois de ler a conclusão
     const reveal = () => {
-      S.game = r.state; drawPlayMap();
+      S.revealing = false; S.game = r.state; drawPlayMap();
       if (S.game.finished) showFinish(r.rank);
       else toast(S.game.step === S.game.total - 1 ? "Certo! O tesouro já está no mapa." : "Certo! O próximo posto já está no mapa.");
     };
     if (!r.conclusion) { closeSheet(); reveal(); return; }
+    S.revealing = true;
     openSheet(`<div class="label">${wasLast ? "Tesouro" : "Posto " + (solved+1)}</div><h2>Certo!</h2>
       <p class="qtext">${linkify(r.conclusion)}</p>
       <button class="btn flag" id="conclNext">${ic("next")}${r.state.finished ? "Continuar" : r.state.step === r.state.total - 1 ? "Ver o tesouro no mapa" : "Ver o próximo posto"}</button>`);
@@ -1169,7 +1199,7 @@ function askQuit(){
 function closeGame(){
   const g = S.game; if (!g) return show("home");
   forgetToken(g.code);
-  S.game = null; S.lastTargetKey = null; S.simulate = false;
+  clearInterval(S.syncTimer); S.game = null; S.lastTargetKey = null; S.simulate = false; S.revealing = false;
   if (S.watchId != null) { navigator.geolocation.clearWatch(S.watchId); S.watchId = null; }
   try { S.wakeLock?.release(); } catch(e) {} S.wakeLock = null;
   layers?.clearLayers();
