@@ -35,6 +35,8 @@ create table if not exists players (
   started_at   timestamptz not null default now(),
   finished_at  timestamptz
 );
+-- Código curto que o jogador usa para retomar o jogo noutro telemóvel
+alter table players add column if not exists recovery text;
 
 -- Ninguém lê nem escreve nas tabelas diretamente.
 alter table games   enable row level security;
@@ -65,11 +67,18 @@ begin
     'total', total, 'step', pl.step,
     'finished', pl.finished_at is not null,
     'started_at', pl.started_at, 'finished_at', pl.finished_at,
-    'locked_until', pl.locked_until,
+    'locked_until', pl.locked_until, 'recovery', pl.recovery,
     'target', case when t.id is null then null
                    else jsonb_build_object('lat', t.lat, 'lng', t.lng) end
   );
 end $$;
+
+-- Código de recuperação: 4 caracteres sem letras ou números que se confundam
+create or replace function _recovery_code()
+returns text language sql volatile set search_path = '' as $$
+  select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 1 + floor(random() * 31)::int, 1), '')
+  from generate_series(1, 4)
+$$;
 
 create or replace function create_game(p_name text, p_radius int, p_points jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -105,7 +114,8 @@ begin
   select * into g from games where code = upper(trim(p_code));
   if not found then raise exception 'Código de jogo não encontrado'; end if;
   if coalesce(trim(p_nickname), '') = '' then raise exception 'Indica o teu nome'; end if;
-  insert into players (game_id, nickname) values (g.id, left(trim(p_nickname), 30))
+  insert into players (game_id, nickname, recovery)
+  values (g.id, left(trim(p_nickname), 30), _recovery_code())
   returning * into pl;
   return _state(pl);
 end $$;
@@ -116,6 +126,23 @@ declare pl players;
 begin
   select * into pl from players where token = p_token;
   if not found then raise exception 'Jogador desconhecido'; end if;
+  if pl.recovery is null then   -- jogadores que entraram antes de haver código
+    update players set recovery = _recovery_code() where id = pl.id returning * into pl;
+  end if;
+  return _state(pl);
+end $$;
+
+-- Retomar noutro telemóvel: código do jogo + nome + código de recuperação
+create or replace function recover_player(p_code text, p_nickname text, p_recovery text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare pl players;
+begin
+  select p.* into pl from players p join games g on g.id = p.game_id
+  where g.code = upper(trim(p_code))
+    and lower(p.nickname) = lower(left(trim(p_nickname), 30))
+    and p.recovery = upper(trim(p_recovery))
+  order by p.started_at desc limit 1;
+  if not found then raise exception 'Nome ou código de recuperação errados'; end if;
   return _state(pl);
 end $$;
 
@@ -203,9 +230,10 @@ $$;
 -- Permissões: a app (anon) só pode chamar estas funções
 revoke all on function _state(players) from public, anon, authenticated;
 revoke all on function _dist_m(float8, float8, float8, float8) from public, anon, authenticated;
+revoke all on function _recovery_code() from public, anon, authenticated;
 revoke all on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
-  leaderboard(text), admin_game(text, uuid) from public;
+  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
-  leaderboard(text), admin_game(text, uuid) to anon, authenticated;
+  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text) to anon, authenticated;
