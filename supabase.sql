@@ -36,11 +36,26 @@ create table if not exists players (
   finished_at  timestamptz
 );
 
+-- Última posição conhecida de cada equipa, para o organizador acompanhar o jogo
+alter table players add column if not exists last_lat  double precision;
+alter table players add column if not exists last_lng  double precision;
+alter table players add column if not exists last_acc  double precision;
+alter table players add column if not exists last_seen timestamptz;
+
+-- Hora a que cada equipa resolveu cada posto
+create table if not exists solves (
+  player_id uuid not null references players(id) on delete cascade,
+  seq       int  not null,
+  solved_at timestamptz not null default now(),
+  primary key (player_id, seq)
+);
+
 -- Ninguém lê nem escreve nas tabelas diretamente.
 alter table games   enable row level security;
 alter table points  enable row level security;
 alter table players enable row level security;
-revoke all on games, points, players from anon, authenticated;
+alter table solves  enable row level security;
+revoke all on games, points, players, solves from anon, authenticated;
 
 -- Distância em metros (Haversine)
 create or replace function _dist_m(lat1 float8, lng1 float8, lat2 float8, lng2 float8)
@@ -154,6 +169,7 @@ begin
   if pl.finished_at is not null then
     return jsonb_build_object('ok', false, 'finished', true);
   end if;
+  update players set last_lat = p_lat, last_lng = p_lng, last_seen = now() where id = pl.id;
   select * into g from games where id = pl.game_id;
   select * into t from points where game_id = pl.game_id and seq = pl.step + 1;
   d := _dist_m(p_lat, p_lng, t.lat, t.lng);
@@ -189,7 +205,9 @@ begin
   end if;
 
   select count(*) into total from points where game_id = pl.game_id;
+  insert into solves (player_id, seq) values (pl.id, pl.step + 1) on conflict do nothing;
   update players set step = step + 1, locked_until = null,
+                     last_lat = p_lat, last_lng = p_lng, last_seen = now(),
                      finished_at = case when step + 1 >= total then now() else null end
   where id = pl.id returning * into pl;
   if pl.finished_at is not null then
@@ -212,6 +230,13 @@ returns jsonb language sql security definer set search_path = public as $$
              order by p.finished_at asc nulls last, p.step desc, p.started_at asc)
       from players p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code))
+$$;
+
+-- A app do jogador envia a posição de tempos a tempos (só serve para o organizador acompanhar)
+create or replace function report_position(p_token uuid, p_lat float8, p_lng float8, p_acc float8)
+returns void language sql security definer set search_path = public as $$
+  update players set last_lat = p_lat, last_lng = p_lng, last_acc = p_acc, last_seen = now()
+  where token = p_token
 $$;
 
 -- Organizador volta a abrir o seu jogo (precisa do token de administração)
@@ -333,6 +358,31 @@ begin
   return jsonb_build_object('code', g.code, 'name', g.name);
 end $$;
 
+-- Acompanhamento: postos com quem os descobriu e última posição de cada equipa
+create or replace function admin_track_game(p_pin text, p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin); g games;
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  select * into g from games where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'now', now(),
+    'points', coalesce((select jsonb_agg(jsonb_build_object(
+        'seq', p.seq, 'lat', p.lat, 'lng', p.lng, 'question', p.question,
+        'solved_by', coalesce((select jsonb_agg(jsonb_build_object('nickname', pl.nickname, 'solved_at', s.solved_at)
+                                 order by s.solved_at)
+                               from solves s join players pl on pl.id = s.player_id
+                               where pl.game_id = g.id and s.seq = p.seq), '[]'::jsonb))
+        order by p.seq)
+      from points p where p.game_id = g.id), '[]'::jsonb),
+    'players', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', pl.id, 'nickname', pl.nickname, 'step', pl.step, 'wrong', pl.wrong_count,
+        'started_at', pl.started_at, 'finished_at', pl.finished_at,
+        'lat', pl.last_lat, 'lng', pl.last_lng, 'acc', pl.last_acc, 'last_seen', pl.last_seen)
+        order by pl.finished_at asc nulls last, pl.step desc, pl.started_at)
+      from players pl where pl.game_id = g.id), '[]'::jsonb));
+end $$;
+
 -- Apaga o jogo, os postos e os jogadores
 create or replace function admin_delete_game(p_pin text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -354,10 +404,12 @@ revoke all on function create_game(text, int, jsonb), join_game(text, text), get
   leaderboard(text), admin_game(text, uuid),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
-  admin_delete_game(text, text) from public;
+  admin_delete_game(text, text), admin_track_game(text, text),
+  report_position(uuid, float8, float8, float8) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
   leaderboard(text), admin_game(text, uuid),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
-  admin_delete_game(text, text) to anon, authenticated;
+  admin_delete_game(text, text), admin_track_game(text, text),
+  report_position(uuid, float8, float8, float8) to anon, authenticated;

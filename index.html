@@ -119,6 +119,22 @@ tr.done td.pos{color:var(--flag)}
 @media (min-width:480px){.game-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pin{font-family:var(--display);font-weight:800;font-size:32px;letter-spacing:.4em;text-align:center;padding:calc(var(--u)*2)}
 a.btn{text-decoration:none}
+.game-actions .track{grid-column:1/-1}
+@media (min-width:480px){.game-actions .track{grid-column:auto}}
+.ctl.done .f{background:linear-gradient(135deg,#fff 50%,var(--ok) 50%)}
+.ctl.done .n{background:var(--ok)}
+.team{display:flex;flex-direction:column;align-items:center}
+.team .dot{width:calc(var(--u)*7);height:calc(var(--u)*7);border-radius:50%;background:var(--you);color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);display:grid;place-items:center;font:700 14px/1 var(--body)}
+.team .n{margin-top:var(--u);background:var(--you);color:#fff;font:700 12px/1 var(--body);padding:var(--u) calc(var(--u)*1.5);border-radius:calc(var(--u)*1.5);white-space:nowrap}
+.team.stale{opacity:.5}
+.team.fin .dot,.team.fin .n{background:var(--flag)}
+.teams{display:flex;flex-direction:column;gap:var(--u);max-height:calc(var(--u)*40);overflow-y:auto}
+.teams button{display:flex;align-items:center;gap:calc(var(--u)*3);background:transparent;border:0;border-bottom:1px solid var(--line);padding:calc(var(--u)*2) 0;text-align:left;cursor:pointer}
+.teams button .grow{flex:1;min-width:0}
+.teams .k{width:calc(var(--u)*6);height:calc(var(--u)*6);flex:none;border-radius:50%;background:var(--you);color:#fff;display:grid;place-items:center;font:700 12px/1 var(--body)}
+.teams .k.fin{background:var(--flag)}
+.solvers{display:flex;flex-direction:column;gap:calc(var(--u)*2);margin:0;padding:0;list-style:none}
+.solvers li{display:flex;justify-content:space-between;gap:calc(var(--u)*3);border-bottom:1px solid var(--line);padding-bottom:calc(var(--u)*2)}
 
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:max(16px,calc(env(safe-area-inset-top) + 16px));z-index:2000;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
@@ -235,7 +251,9 @@ const OnlineAPI = {
   adminGet:   (pin, code) => rpcAdmin("admin_get_game", { p_pin:pin, p_code:code }),
   adminSave:  (pin, code, name, radius, points) => rpcAdmin("admin_save_game", { p_pin:pin, p_code:code, p_name:name, p_radius:radius, p_points:points }),
   adminCopy:  (pin, code, name) => rpcAdmin("admin_copy_game", { p_pin:pin, p_code:code, p_name:name }),
-  adminDelete:(pin, code) => rpcAdmin("admin_delete_game", { p_pin:pin, p_code:code })
+  adminDelete:(pin, code) => rpcAdmin("admin_delete_game", { p_pin:pin, p_code:code }),
+  adminTrack: (pin, code) => rpcAdmin("admin_track_game", { p_pin:pin, p_code:code }),
+  reportPosition: (token, lat, lng, acc) => rpc("report_position", { p_token:token, p_lat:lat, p_lng:lng, p_acc:acc ?? null })
 };
 
 /* ===== API DEMO (mesma lógica, guardada neste dispositivo) ===== */
@@ -275,6 +293,7 @@ const LocalAPI = (() => {
     async getState(token){ return state(player(token)); },
     async checkIn(token, lat, lng){
       const pl = player(token); if (pl.finished_at) return { ok:false, finished:true };
+      Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() }); save();
       const g = db().games[pl.code], t = g.points[pl.step], d = distM(lat, lng, t.lat, t.lng);
       if (d > g.radius) return { ok:false, distance:Math.round(d) };
       return { ok:true, distance:Math.round(d), question:t.question, options:t.options, locked_until:pl.locked_until };
@@ -288,7 +307,8 @@ const LocalAPI = (() => {
         pl.wrong_count++; pl.locked_until = new Date(Date.now() + LOCK_MS).toISOString(); save();
         return { correct:false, locked_until:pl.locked_until, state:state(pl) };
       }
-      pl.step++; pl.locked_until = null;
+      pl.solves = pl.solves || {}; pl.solves[pl.step + 1] = now();
+      pl.step++; pl.locked_until = null; Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() });
       let rank = null;
       if (pl.step >= g.points.length) {
         pl.finished_at = now();
@@ -337,6 +357,22 @@ const LocalAPI = (() => {
         points:structuredClone(src.points), admin_token:uid(), created_at:now() };
       save(); return { code:c, name:d.games[c].name };
     },
+    async reportPosition(token, lat, lng, acc){
+      const pl = db().players[token]; if (!pl) return;
+      Object.assign(pl, { last_lat:lat, last_lng:lng, last_acc:acc ?? null, last_seen:now() }); save();
+    },
+    async adminTrack(pin, code){
+      checkPin(pin); const g = game(code);
+      const pls = Object.values(db().players).filter(p => p.code === g.code);
+      return { code:g.code, name:g.name, radius:g.radius, now:now(),
+        points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
+          solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1] }))
+            .sort((a,b) => a.solved_at.localeCompare(b.solved_at)) })),
+        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, started_at:x.started_at,
+          finished_at:x.finished_at, lat:x.last_lat ?? null, lng:x.last_lng ?? null, acc:x.last_acc ?? null, last_seen:x.last_seen ?? null }))
+          .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
+            : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
+    },
     async adminDelete(pin, code){
       checkPin(pin); const g = game(code), d = db();
       delete d.games[g.code];
@@ -362,11 +398,12 @@ function toast(msg, ms=3200){
 function show(view){
   S.view = view;
   $("#home").hidden = view !== "home";
-  $("#mapScreen").hidden = !(view === "org" || view === "play");
+  $("#mapScreen").hidden = !(view === "org" || view === "play" || view === "track");
+  if (view !== "track") clearInterval(S.trackTimer);
   $("#board").hidden = view !== "board";
   $("#admin").hidden = view !== "admin";
   if (view !== "board") clearInterval(S.boardTimer);
-  if (view === "org" || view === "play") { ensureMap(); setTimeout(() => map.invalidateSize(), 50); }
+  if (view === "org" || view === "play" || view === "track") { ensureMap(); setTimeout(() => map.invalidateSize(), 50); }
   if (view === "home") renderHome();
   if (view === "admin") renderAdmin();
   const hash = view === "admin" ? "#admin" : "";
@@ -411,7 +448,15 @@ function setPos(lat, lng, acc){
     meMarker = L.marker([lat,lng], { icon:L.divIcon({ className:"", html:'<div class="me"></div>', iconSize:[18,18], iconAnchor:[9,9] }), interactive:false, zIndexOffset:1000 }).addTo(map);
   } else { meMarker.setLatLng([lat,lng]); accCircle.setLatLng([lat,lng]).setRadius(acc||0); }
   if (!S.centered && S.view === "org") { map.setView([lat,lng], 17); S.centered = true; }
-  if (S.view === "play") renderPlayHud();
+  if (S.view === "play") { renderPlayHud(); reportPos(); }
+}
+// Envia a posição ao servidor no máximo a cada 10 s, para o organizador acompanhar
+function reportPos(){
+  const g = S.game; if (!g || g.finished || !S.pos) return;
+  const t = Date.now(), last = S.lastReport;
+  if (last && t - last.t < 10000) return;
+  S.lastReport = { t };
+  API.reportPosition(g.token, S.pos.lat, S.pos.lng, S.acc).catch(() => {});
 }
 async function keepAwake(){ try { S.wakeLock = await navigator.wakeLock?.request("screen"); } catch(e){} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.view === "play") keepAwake(); });
@@ -568,10 +613,11 @@ async function renderAdmin(){
       <div class="card game">
         <div class="game-head">
           <div class="grow"><h3>${esc(g.name)}</h3>
-            <div class="game-meta">${g.points} postos · raio ${g.radius} m · ${g.players} jogador${g.players === 1 ? "" : "es"}${g.finished ? `, ${g.finished} já terminou${g.finished === 1 ? "" : "ram"}` : ""}${g.created_at ? " · criado a " + new Date(g.created_at).toLocaleDateString("pt-PT") : ""}</div></div>
+            <div class="game-meta">${g.points} postos · raio ${g.radius} m · ${g.players} jogador${g.players === 1 ? "" : "es"}${g.finished ? `, ${g.finished} já ${g.finished === 1 ? "terminou" : "terminaram"}` : ""}${g.created_at ? " · criado a " + new Date(g.created_at).toLocaleDateString("pt-PT") : ""}</div></div>
           <div class="game-code">${esc(g.code)}</div>
         </div>
         <div class="game-actions">
+          <button class="btn flag track" data-act="track" data-code="${esc(g.code)}">Acompanhar</button>
           <button class="btn ghost" data-act="edit" data-code="${esc(g.code)}">Editar</button>
           <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">Duplicar</button>
           <button class="btn ghost" data-act="board" data-code="${esc(g.code)}">Classificação</button>
@@ -596,6 +642,7 @@ $("#gamesList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-act]"); if (!b || S.busy) return;
   const code = b.dataset.code, g = (S.adminGames || []).find(x => x.code === code) || { name:code, players:0 };
   if (b.dataset.act === "board") return openBoard(code);
+  if (b.dataset.act === "track") return openTrack(code);
   if (b.dataset.act === "edit") {
     S.busy = true;
     try {
@@ -629,6 +676,79 @@ $("#gamesList").addEventListener("click", async e => {
     };
   }
 });
+/* ===== ACOMPANHAR UM JOGO (organizador) ===== */
+function teamIcon(p, stale){
+  const ini = esc((p.nickname.trim()[0] || "?").toUpperCase());
+  return L.divIcon({ className:"", iconSize:[80,56], iconAnchor:[40,14],
+    html:`<div class="team${stale ? " stale" : ""}${p.finished_at ? " fin" : ""}"><div class="dot">${ini}</div><div class="n">${esc(p.nickname)}</div></div>` });
+}
+function ago(ms){
+  const s = Math.max(0, Math.round(ms/1000));
+  return s < 60 ? `há ${s} s` : s < 3600 ? `há ${Math.floor(s/60)} min` : `há ${Math.floor(s/3600)} h`;
+}
+function openTrack(code){
+  S.track = { code, data:null, fitted:false };
+  show("track"); layers.clearLayers();
+  $("#topPanel").innerHTML = `
+    <div class="panel-head">
+      <button class="iconbtn" id="trackBack" aria-label="Voltar">←</button>
+      <div class="grow"><div class="label">Acompanhar · ${esc(code)}</div><h3 id="trackTitle" style="font-size:24px">—</h3></div>
+      <button class="iconbtn" id="trackBoard" aria-label="Classificação" title="Classificação">☰</button>
+    </div>`;
+  $("#bottomPanel").innerHTML = `<div class="label" id="trackSum">A carregar…</div><div class="teams" id="trackTeams"></div>`;
+  $("#trackBack").onclick = () => show("admin");
+  $("#trackBoard").onclick = () => openBoard(code);
+  $("#trackTeams").onclick = e => {
+    const b = e.target.closest("button[data-i]"); if (!b) return;
+    const p = S.track.data.players[+b.dataset.i];
+    if (p.lat != null) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17));
+    else toast(`${p.nickname} ainda não enviou a posição.`);
+  };
+  loadTrack(); clearInterval(S.trackTimer); S.trackTimer = setInterval(loadTrack, 5000);
+}
+async function loadTrack(){
+  if (S.view !== "track") return;
+  try {
+    const d = await API.adminTrack(adminPin(), S.track.code); S.track.data = d;
+    const now = new Date(d.now), total = d.points.length;
+    $("#trackTitle").textContent = d.name;
+    layers.clearLayers();
+    if (total > 1) L.polyline(d.points.map(p => [p.lat,p.lng]), { color:"#EE6A1F", weight:3, dashArray:"6 8", opacity:.6, interactive:false }).addTo(layers);
+    d.points.forEach((p, i) => {
+      const last = i === total - 1, n = p.solved_by.length;
+      L.circle([p.lat,p.lng], { radius:d.radius, color:n ? "#1E7F47" : "#EE6A1F", weight:1, fillOpacity:.08, interactive:false }).addTo(layers);
+      L.marker([p.lat,p.lng], { icon:L.divIcon({ className:"", iconSize:[80,52], iconAnchor:[40,17],
+        html:`<div class="ctl${last ? " last" : ""}${n ? " done" : ""}"><div class="f"></div><div class="n">${last ? "Tesouro" : "Posto " + p.seq} · ${n}</div></div>` }) })
+        .on("click", () => showPointSolvers(p, last)).addTo(layers);
+    });
+    const withPos = d.players.filter(p => p.lat != null);
+    withPos.forEach(p => {
+      const stale = !p.last_seen || now - new Date(p.last_seen) > 120000;
+      L.marker([p.lat,p.lng], { icon:teamIcon(p, stale), zIndexOffset:1000 })
+        .on("click", () => toast(`${p.nickname}: ${p.finished_at ? "terminou" : `posto ${p.step+1} de ${total}`}, visto ${ago(now - new Date(p.last_seen))}.`)).addTo(layers);
+    });
+    if (!S.track.fitted && (total || withPos.length)) {
+      map.fitBounds(L.latLngBounds([...d.points.map(p => [p.lat,p.lng]), ...withPos.map(p => [p.lat,p.lng])]).pad(.2), { maxZoom:17 });
+      S.track.fitted = true;
+    }
+    const fin = d.players.filter(p => p.finished_at).length;
+    $("#trackSum").textContent = d.players.length
+      ? `${d.players.length} equipa${d.players.length === 1 ? "" : "s"} · ${fin} ${fin === 1 ? "terminou" : "terminaram"} · ao vivo`
+      : "Ainda nenhuma equipa entrou · ao vivo";
+    $("#trackTeams").innerHTML = d.players.map((p, i) => `
+      <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}">${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
+        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}</div></span>
+        <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>`).join("");
+  } catch(err) { clearInterval(S.trackTimer); adminError(err); }
+}
+function showPointSolvers(p, last){
+  const list = p.solved_by;
+  openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + p.seq}</div><h2>${esc(p.question)}</h2>
+    ${list.length ? `<p class="note" style="margin:0">Descoberto por ${list.length} equipa${list.length === 1 ? "" : "s"}, por ordem de chegada:</p>
+      <ol class="solvers">${list.map((x, i) => `<li><span><b>${i+1}.</b> ${esc(x.nickname)}</span><span class="note">${new Date(x.solved_at).toLocaleTimeString("pt-PT")}</span></li>`).join("")}</ol>`
+      : `<p class="note" style="margin:0">Ainda nenhuma equipa descobriu este posto.</p>`}
+    <button class="btn ghost" onclick="closeSheet()">Fechar</button>`);
+}
 window.addEventListener("hashchange", () => { if (location.hash === "#admin" && S.view !== "admin") show("admin"); });
 
 /* ===== JOGADOR ===== */
@@ -749,6 +869,7 @@ async function loadBoard(){
 }
 $("#boardBack").onclick = () => {
   if (S.backTo === "play" && S.game && !S.game.finished) { show("play"); drawPlayMap(); }
+  else if (S.backTo === "track" && S.track) openTrack(S.track.code);
   else show(S.backTo === "admin" || S.backTo === "org" ? "admin" : "home");
 };
 

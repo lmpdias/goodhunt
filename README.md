@@ -46,6 +46,7 @@ O botão **Área do organizador** no ecrã inicial abre https://lmpdias.github.i
 
 - **PIN**: provisório, `1234`. Fica só no servidor, na tabela `settings`. Para o mudar, corre no **SQL Editor** do Supabase: `update settings set admin_pin = 'novo';`. Depois de 5 PINs errados seguidos, a área bloqueia 5 minutos.
 - **Editar**: o código do jogo mantém-se. Quem está a meio continua a partir do posto em que está, já com os postos novos.
+- **Acompanhar**: abre um mapa com os postos e, em cada um, quantas equipas já o descobriram (toca no posto para ver quais e a que horas). Mostra também a última posição de cada equipa, que a app do jogador envia de 10 em 10 segundos enquanto está no mapa. O mapa atualiza a cada 5 segundos; uma equipa que não envia posição há mais de 2 minutos aparece esbatida.
 - **Duplicar**: cria uma cópia com os mesmos postos, um código novo e nenhum jogador.
 - **Modo demo**: o PIN é sempre `1234`.
 
