@@ -29,6 +29,7 @@ O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/p
 - **Modo demo:** o objeto `API` no `index.html` tem duas implementações, online (Supabase) e demo (localStorage). Uma função nova no servidor precisa do equivalente no modo demo.
 - **Língua:** textos da app e documentação em português de Portugal. Nomes de menus de software em inglês.
 - **Interface:** tudo alinhado e espaçado de forma uniforme, com tamanhos e espaços em múltiplos de uma unidade de referência (só pontualmente metade dela). A unidade é 8px, na variável CSS `--u`. A CSS anterior ainda não a segue toda; o que for novo ou mexido passa a usá-la. Antes de publicar, mede posições e centros na página.
+- **Área do organizador:** fica em `#admin` no próprio `index.html`. As funções `admin_*` do servidor exigem o PIN em cada chamada e devolvem `{ error }` em vez de lançar exceção, para que a contagem de PINs errados fique gravada. A posição das equipas (`report_position`) só vai do telemóvel para o servidor e só o organizador a lê.
 - **Custos:** só ferramentas e serviços gratuitos (Supabase Free, GitHub Pages, OpenStreetMap).
 
 ## Testar

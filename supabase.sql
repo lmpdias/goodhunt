@@ -38,11 +38,26 @@ create table if not exists players (
 -- Código curto que o jogador usa para retomar o jogo noutro telemóvel
 alter table players add column if not exists recovery text;
 
+-- Última posição conhecida de cada equipa, para o organizador acompanhar o jogo
+alter table players add column if not exists last_lat  double precision;
+alter table players add column if not exists last_lng  double precision;
+alter table players add column if not exists last_acc  double precision;
+alter table players add column if not exists last_seen timestamptz;
+
+-- Hora a que cada equipa resolveu cada posto
+create table if not exists solves (
+  player_id uuid not null references players(id) on delete cascade,
+  seq       int  not null,
+  solved_at timestamptz not null default now(),
+  primary key (player_id, seq)
+);
+
 -- Ninguém lê nem escreve nas tabelas diretamente.
 alter table games   enable row level security;
 alter table points  enable row level security;
 alter table players enable row level security;
-revoke all on games, points, players from anon, authenticated;
+alter table solves  enable row level security;
+revoke all on games, points, players, solves from anon, authenticated;
 
 -- Distância em metros (Haversine)
 create or replace function _dist_m(lat1 float8, lng1 float8, lat2 float8, lng2 float8)
@@ -80,14 +95,12 @@ returns text language sql volatile set search_path = '' as $$
   from generate_series(1, 4)
 $$;
 
-create or replace function create_game(p_name text, p_radius int, p_points jsonb)
-returns jsonb language plpgsql security definer set search_path = public as $$
-declare g games; c text; i int := 0; p jsonb;
+-- Código de 6 caracteres sem letras ambíguas (sem I, L, O, 0, 1)
+create or replace function _new_code()
+returns text language plpgsql set search_path = public as $$
+declare c text;
   alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 begin
-  if p_points is null or jsonb_array_length(p_points) < 2 then
-    raise exception 'São precisos pelo menos 2 postos';
-  end if;
   loop
     c := '';
     for k in 1..6 loop
@@ -95,15 +108,42 @@ begin
     end loop;
     exit when not exists (select 1 from games where code = c);
   end loop;
-  insert into games (code, name, radius_m)
-  values (c, coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'), coalesce(p_radius, 25))
-  returning * into g;
+  return c;
+end $$;
+
+-- Valida e grava os postos de um jogo (pela ordem do array)
+create or replace function _insert_points(p_game uuid, p_points jsonb)
+returns void language plpgsql set search_path = public as $$
+declare i int := 0; p jsonb;
+begin
+  if p_points is null or jsonb_typeof(p_points) <> 'array' or jsonb_array_length(p_points) < 2 then
+    raise exception 'São precisos pelo menos 2 postos';
+  end if;
   for p in select value from jsonb_array_elements(p_points) loop
     i := i + 1;
+    if coalesce(trim(p->>'question'), '') = '' then
+      raise exception 'O posto % não tem pergunta', i;
+    end if;
+    if jsonb_typeof(p->'options') <> 'array' or jsonb_array_length(p->'options') < 2 then
+      raise exception 'O posto % precisa de pelo menos 2 opções', i;
+    end if;
+    if (p->>'correct')::int not between 0 and jsonb_array_length(p->'options') - 1 then
+      raise exception 'O posto % não tem resposta certa válida', i;
+    end if;
     insert into points (game_id, seq, lat, lng, question, options, correct)
-    values (g.id, i, (p->>'lat')::float8, (p->>'lng')::float8,
-            p->>'question', p->'options', (p->>'correct')::int);
+    values (p_game, i, (p->>'lat')::float8, (p->>'lng')::float8,
+            trim(p->>'question'), p->'options', (p->>'correct')::int);
   end loop;
+end $$;
+
+create or replace function create_game(p_name text, p_radius int, p_points jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare g games;
+begin
+  insert into games (code, name, radius_m)
+  values (_new_code(), coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'), coalesce(p_radius, 25))
+  returning * into g;
+  perform _insert_points(g.id, p_points);
   return jsonb_build_object('code', g.code, 'admin_token', g.admin_token, 'name', g.name);
 end $$;
 
@@ -156,6 +196,7 @@ begin
   if pl.finished_at is not null then
     return jsonb_build_object('ok', false, 'finished', true);
   end if;
+  update players set last_lat = p_lat, last_lng = p_lng, last_seen = now() where id = pl.id;
   select * into g from games where id = pl.game_id;
   select * into t from points where game_id = pl.game_id and seq = pl.step + 1;
   d := _dist_m(p_lat, p_lng, t.lat, t.lng);
@@ -191,7 +232,9 @@ begin
   end if;
 
   select count(*) into total from points where game_id = pl.game_id;
+  insert into solves (player_id, seq) values (pl.id, pl.step + 1) on conflict do nothing;
   update players set step = step + 1, locked_until = null,
+                     last_lat = p_lat, last_lng = p_lng, last_seen = now(),
                      finished_at = case when step + 1 >= total then now() else null end
   where id = pl.id returning * into pl;
   if pl.finished_at is not null then
@@ -216,6 +259,13 @@ returns jsonb language sql security definer set search_path = public as $$
   from games g where g.code = upper(trim(p_code))
 $$;
 
+-- A app do jogador envia a posição de tempos a tempos (só serve para o organizador acompanhar)
+create or replace function report_position(p_token uuid, p_lat float8, p_lng float8, p_acc float8)
+returns void language sql security definer set search_path = public as $$
+  update players set last_lat = p_lat, last_lng = p_lng, last_acc = p_acc, last_seen = now()
+  where token = p_token
+$$;
+
 -- Organizador volta a abrir o seu jogo (precisa do token de administração)
 create or replace function admin_game(p_code text, p_admin_token uuid)
 returns jsonb language sql security definer set search_path = public as $$
@@ -227,13 +277,167 @@ returns jsonb language sql security definer set search_path = public as $$
   from games g where g.code = upper(trim(p_code)) and g.admin_token = p_admin_token
 $$;
 
+-- ===== Backoffice do organizador (protegido por PIN) =====
+-- O PIN fica só no servidor. Depois de 5 PINs errados seguidos, o backoffice
+-- bloqueia 5 minutos. Para mudar o PIN: update settings set admin_pin = 'novo';
+create table if not exists settings (
+  id               int primary key default 1 check (id = 1),
+  admin_pin        text not null default '1234',
+  pin_fails        int  not null default 0,
+  pin_locked_until timestamptz
+);
+insert into settings (id) values (1) on conflict (id) do nothing;
+alter table settings enable row level security;
+revoke all on settings from anon, authenticated;
+
+-- Devolve null se o PIN está certo, senão a mensagem de erro.
+-- Não lança exceção para que a contagem de tentativas erradas fique gravada.
+create or replace function _pin_error(p_pin text)
+returns text language plpgsql set search_path = public as $$
+declare st settings;
+begin
+  select * into st from settings where id = 1 for update;
+  if st.pin_locked_until is not null and st.pin_locked_until > now() then
+    return format('Demasiadas tentativas erradas. Tenta daqui a %s min.',
+                  ceil(extract(epoch from st.pin_locked_until - now()) / 60));
+  end if;
+  if p_pin is not distinct from st.admin_pin then
+    if st.pin_fails > 0 then update settings set pin_fails = 0, pin_locked_until = null where id = 1; end if;
+    return null;
+  end if;
+  update settings set pin_fails = case when pin_fails + 1 >= 5 then 0 else pin_fails + 1 end,
+                      pin_locked_until = case when pin_fails + 1 >= 5 then now() + interval '5 minutes' end
+  where id = 1;
+  return 'PIN errado';
+end $$;
+
+create or replace function admin_login(p_pin text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin);
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function admin_list_games(p_pin text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin);
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  return jsonb_build_object('games', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'code', g.code, 'name', g.name, 'radius', g.radius_m, 'created_at', g.created_at,
+             'points',   (select count(*) from points  where game_id = g.id),
+             'players',  (select count(*) from players where game_id = g.id),
+             'finished', (select count(*) from players where game_id = g.id and finished_at is not null))
+           order by g.created_at desc)
+    from games g), '[]'::jsonb));
+end $$;
+
+create or replace function admin_get_game(p_pin text, p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin); g games;
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  select * into g from games where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m,
+    'players', (select count(*) from players where game_id = g.id),
+    'points', coalesce((select jsonb_agg(jsonb_build_object(
+        'lat', p.lat, 'lng', p.lng, 'question', p.question,
+        'options', p.options, 'correct', p.correct) order by p.seq)
+      from points p where p.game_id = g.id), '[]'::jsonb));
+end $$;
+
+-- Substitui nome, raio e postos. O código mantém-se, por isso quem já tem o
+-- código continua a entrar. Jogadores a meio que fiquem para lá do último
+-- posto passam a ter o tesouro como posto atual.
+create or replace function admin_save_game(p_pin text, p_code text, p_name text, p_radius int, p_points jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin); g games; total int;
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  update games set name = coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'),
+                   radius_m = coalesce(p_radius, radius_m)
+  where code = upper(trim(p_code)) returning * into g;
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  delete from points where game_id = g.id;
+  perform _insert_points(g.id, p_points);
+  total := jsonb_array_length(p_points);
+  update players set step = total - 1, locked_until = null
+  where game_id = g.id and finished_at is null and step >= total;
+  return jsonb_build_object('code', g.code, 'name', g.name);
+end $$;
+
+-- Cópia com código novo e sem jogadores
+create or replace function admin_copy_game(p_pin text, p_code text, p_name text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin); src games; g games;
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  select * into src from games where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  insert into games (code, name, radius_m)
+  values (_new_code(), coalesce(nullif(trim(p_name), ''), src.name || ' (cópia)'), src.radius_m)
+  returning * into g;
+  insert into points (game_id, seq, lat, lng, question, options, correct)
+  select g.id, seq, lat, lng, question, options, correct from points where game_id = src.id;
+  return jsonb_build_object('code', g.code, 'name', g.name);
+end $$;
+
+-- Acompanhamento: postos com quem os descobriu e última posição de cada equipa
+create or replace function admin_track_game(p_pin text, p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin); g games;
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  select * into g from games where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'now', now(),
+    'points', coalesce((select jsonb_agg(jsonb_build_object(
+        'seq', p.seq, 'lat', p.lat, 'lng', p.lng, 'question', p.question,
+        'solved_by', coalesce((select jsonb_agg(jsonb_build_object('nickname', pl.nickname, 'solved_at', s.solved_at)
+                                 order by s.solved_at)
+                               from solves s join players pl on pl.id = s.player_id
+                               where pl.game_id = g.id and s.seq = p.seq), '[]'::jsonb))
+        order by p.seq)
+      from points p where p.game_id = g.id), '[]'::jsonb),
+    'players', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', pl.id, 'nickname', pl.nickname, 'step', pl.step, 'wrong', pl.wrong_count,
+        'started_at', pl.started_at, 'finished_at', pl.finished_at,
+        'lat', pl.last_lat, 'lng', pl.last_lng, 'acc', pl.last_acc, 'last_seen', pl.last_seen)
+        order by pl.finished_at asc nulls last, pl.step desc, pl.started_at)
+      from players pl where pl.game_id = g.id), '[]'::jsonb));
+end $$;
+
+-- Apaga o jogo, os postos e os jogadores
+create or replace function admin_delete_game(p_pin text, p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin);
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  delete from games where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- Permissões: a app (anon) só pode chamar estas funções
 revoke all on function _state(players) from public, anon, authenticated;
 revoke all on function _dist_m(float8, float8, float8, float8) from public, anon, authenticated;
 revoke all on function _recovery_code() from public, anon, authenticated;
+revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
+  from public, anon, authenticated;
 revoke all on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
-  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text) from public;
+  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
+  admin_login(text), admin_list_games(text), admin_get_game(text, text),
+  admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
+  admin_delete_game(text, text), admin_track_game(text, text),
+  report_position(uuid, float8, float8, float8) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
-  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text) to anon, authenticated;
+  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
+  admin_login(text), admin_list_games(text), admin_get_game(text, text),
+  admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
+  admin_delete_game(text, text), admin_track_game(text, text),
+  report_position(uuid, float8, float8, float8) to anon, authenticated;

@@ -112,6 +112,37 @@ tr.done td.pos{color:var(--flag)}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:var(--flag)}
 
+/* Backoffice */
+.games{display:flex;flex-direction:column;gap:calc(var(--u)*2)}
+.game{gap:calc(var(--u)*2)}
+.game-head{display:flex;align-items:flex-start;gap:calc(var(--u)*2)}
+.game-head .grow{flex:1;min-width:0}
+.game-head h3{font-size:24px;overflow-wrap:anywhere}
+.game-code{font-family:var(--display);font-weight:800;font-size:24px;line-height:1.05;letter-spacing:.08em;color:var(--flag)}
+.game-meta{font-size:14px;color:var(--muted);margin-top:calc(var(--u)/2)}
+.game-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--u)}
+.game-actions .btn{min-height:calc(var(--u)*5);padding:calc(var(--u)/2) var(--u);font-size:14px;border-radius:var(--u)}
+.game-actions .del{color:var(--bad)}
+@media (min-width:480px){.game-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pin{font-family:var(--display);font-weight:800;font-size:32px;letter-spacing:.4em;text-align:center;padding:var(--u)}
+a.btn{text-decoration:none}
+.game-actions .track{grid-column:1/-1}
+@media (min-width:480px){.game-actions .track{grid-column:auto}}
+.ctl.done .f{background:linear-gradient(135deg,#fff 50%,var(--ok) 50%)}
+.ctl.done .n{background:var(--ok)}
+.team{display:flex;flex-direction:column;align-items:center}
+.team .dot{width:calc(var(--u)*4);height:calc(var(--u)*4);border-radius:50%;background:var(--you);color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);display:grid;place-items:center;font:700 14px/1 var(--body)}
+.team .n{margin-top:calc(var(--u)/2);background:var(--you);color:#fff;font:700 12px/1 var(--body);padding:calc(var(--u)/2) calc(var(--u)/2);border-radius:calc(var(--u)/2);white-space:nowrap}
+.team.stale{opacity:.5}
+.team.fin .dot,.team.fin .n{background:var(--flag)}
+.teams{display:flex;flex-direction:column;gap:calc(var(--u)/2);max-height:calc(var(--u)*20);overflow-y:auto}
+.teams button{display:flex;align-items:center;gap:calc(var(--u)*2);background:transparent;border:0;border-bottom:1px solid var(--line);padding:var(--u) 0;text-align:left;cursor:pointer}
+.teams button .grow{flex:1;min-width:0}
+.teams .k{width:calc(var(--u)*3);height:calc(var(--u)*3);flex:none;border-radius:50%;background:var(--you);color:#fff;display:grid;place-items:center;font:700 12px/1 var(--body)}
+.teams .k.fin{background:var(--flag)}
+.solvers{display:flex;flex-direction:column;gap:var(--u);margin:0;padding:0;list-style:none}
+.solvers li{display:flex;justify-content:space-between;gap:calc(var(--u)*2);border-bottom:1px solid var(--line);padding-bottom:var(--u)}
+
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:max(16px,calc(env(safe-area-inset-top) + 16px));z-index:2000;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
 </style>
@@ -135,10 +166,25 @@ tr.done td.pos{color:var(--flag)}
   </div>
   <div class="card">
     <h3 style="font-size:24px">Organizar</h3>
-    <p class="note" style="margin:0">Marca os postos no mapa, escreve um desafio para cada um e partilha o código.</p>
-    <button class="btn" id="orgBtn">Criar um jogo</button>
+    <p class="note" style="margin:0">Cria, edita, duplica ou apaga jogos na área do organizador.</p>
+    <a class="btn" href="#admin">Área do organizador</a>
   </div>
   <div id="resume" class="resume"></div>
+</div></div></section>
+
+<!-- BACKOFFICE DO ORGANIZADOR (#admin) -->
+<section id="admin" class="screen" hidden><div class="scroll"><div class="wrap">
+  <div class="panel-head"><a class="iconbtn" href="#" id="adminBack" aria-label="Voltar ao início" style="display:grid;place-items:center;text-decoration:none;color:inherit">←</a><div class="grow"><div class="label">Área do organizador</div><h2 style="font-size:32px">Jogos</h2></div><button class="btn ghost small" id="adminLogout" hidden>Sair</button></div>
+  <form id="pinForm" class="card" hidden>
+    <div class="field"><label class="label" for="pinInput">PIN de acesso</label><input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></div>
+    <button class="btn flag" type="submit">Entrar</button>
+  </form>
+  <div id="adminBody" hidden>
+    <div class="games">
+      <button class="btn flag" id="adminNew">Criar jogo novo</button>
+      <div id="gamesList" class="games"></div>
+    </div>
+  </div>
 </div></div></section>
 
 <!-- MAPA (organizador e jogador) -->
@@ -198,6 +244,12 @@ async function rpc(fn, args){
   if (error) throw new Error((error.message || "Erro no servidor").replace(/^.*?ERROR:\s*/, ""));
   return data;
 }
+// As funções do backoffice devolvem { error } em vez de falhar, para o servidor contar os PINs errados
+async function rpcAdmin(fn, args){
+  const data = await rpc(fn, args);
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
 const OnlineAPI = {
   createGame: (name, radius, points) => rpc("create_game", { p_name:name, p_radius:radius, p_points:points }),
   joinGame:   (code, nick) => rpc("join_game", { p_code:code, p_nickname:nick }),
@@ -206,6 +258,14 @@ const OnlineAPI = {
   answer:     (token, lat, lng, choice) => rpc("answer", { p_token:token, p_lat:lat, p_lng:lng, p_choice:choice }),
   leaderboard:(code) => rpc("leaderboard", { p_code:code }),
   adminGame:  (code, adminToken) => rpc("admin_game", { p_code:code, p_admin_token:adminToken }),
+  adminLogin: (pin) => rpcAdmin("admin_login", { p_pin:pin }),
+  adminList:  (pin) => rpcAdmin("admin_list_games", { p_pin:pin }).then(r => r.games),
+  adminGet:   (pin, code) => rpcAdmin("admin_get_game", { p_pin:pin, p_code:code }),
+  adminSave:  (pin, code, name, radius, points) => rpcAdmin("admin_save_game", { p_pin:pin, p_code:code, p_name:name, p_radius:radius, p_points:points }),
+  adminCopy:  (pin, code, name) => rpcAdmin("admin_copy_game", { p_pin:pin, p_code:code, p_name:name }),
+  adminDelete:(pin, code) => rpcAdmin("admin_delete_game", { p_pin:pin, p_code:code }),
+  adminTrack: (pin, code) => rpcAdmin("admin_track_game", { p_pin:pin, p_code:code }),
+  reportPosition: (token, lat, lng, acc) => rpc("report_position", { p_token:token, p_lat:lat, p_lng:lng, p_acc:acc ?? null }),
   recoverPlayer:(code, nick, rec) => rpc("recover_player", { p_code:code, p_nickname:nick, p_recovery:rec })
 };
 
@@ -227,12 +287,14 @@ const LocalAPI = (() => {
       finished_at:pl.finished_at, locked_until:pl.locked_until, recovery:pl.recovery, target: t ? { lat:t.lat, lng:t.lng } : null };
   }
   function player(token){ const pl = db().players[token]; if (!pl) throw new Error("Jogador desconhecido"); return pl; }
+  function game(code){ const g = db().games[(code||"").trim().toUpperCase()]; if (!g) throw new Error("Jogo não encontrado"); return g; }
+  function checkPin(pin){ if (pin !== "1234") throw new Error("PIN errado"); }   // no modo demo o PIN é fixo
   return {
     async createGame(name, radius, points){
       if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
       const d = db(); let c; do c = code6(); while (d.games[c]);
       const admin = uid();
-      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points, admin_token:admin };
+      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points, admin_token:admin, created_at:now() };
       save(); return { code:c, admin_token:admin, name:d.games[c].name };
     },
     async joinGame(code, nick){
@@ -255,6 +317,7 @@ const LocalAPI = (() => {
     },
     async checkIn(token, lat, lng){
       const pl = player(token); if (pl.finished_at) return { ok:false, finished:true };
+      Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() }); save();
       const g = db().games[pl.code], t = g.points[pl.step], d = distM(lat, lng, t.lat, t.lng);
       if (d > g.radius) return { ok:false, distance:Math.round(d) };
       return { ok:true, distance:Math.round(d), question:t.question, options:t.options, locked_until:pl.locked_until };
@@ -268,7 +331,8 @@ const LocalAPI = (() => {
         pl.wrong_count++; pl.locked_until = new Date(Date.now() + LOCK_MS).toISOString(); save();
         return { correct:false, locked_until:pl.locked_until, state:state(pl) };
       }
-      pl.step++; pl.locked_until = null;
+      pl.solves = pl.solves || {}; pl.solves[pl.step + 1] = now();
+      pl.step++; pl.locked_until = null; Object.assign(pl, { last_lat:lat, last_lng:lng, last_seen:now() });
       let rank = null;
       if (pl.step >= g.points.length) {
         pl.finished_at = now();
@@ -287,6 +351,57 @@ const LocalAPI = (() => {
     async adminGame(code, adminToken){
       const g = db().games[(code||"").trim().toUpperCase()];
       return g && g.admin_token === adminToken ? { code:g.code, name:g.name, radius:g.radius, points:g.points } : null;
+    },
+    async adminLogin(pin){ checkPin(pin); return { ok:true }; },
+    async adminList(pin){
+      checkPin(pin);
+      const pls = Object.values(db().players);
+      return Object.values(db().games).map(g => ({ code:g.code, name:g.name, radius:g.radius, created_at:g.created_at || null,
+        points:g.points.length, players:pls.filter(p => p.code === g.code).length,
+        finished:pls.filter(p => p.code === g.code && p.finished_at).length }))
+        .sort((a,b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    },
+    async adminGet(pin, code){
+      checkPin(pin); const g = game(code);
+      return { code:g.code, name:g.name, radius:g.radius, points:structuredClone(g.points),
+        players:Object.values(db().players).filter(p => p.code === g.code).length };
+    },
+    async adminSave(pin, code, name, radius, points){
+      checkPin(pin); const g = game(code);
+      if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
+      g.name = (name||"").trim() || "Caça ao tesouro"; g.radius = radius || g.radius; g.points = points;
+      Object.values(db().players).forEach(p => {
+        if (p.code === g.code && !p.finished_at && p.step >= points.length) { p.step = points.length - 1; p.locked_until = null; }
+      });
+      save(); return { code:g.code, name:g.name };
+    },
+    async adminCopy(pin, code, name){
+      checkPin(pin); const src = game(code), d = db(); let c; do c = code6(); while (d.games[c]);
+      d.games[c] = { code:c, name:(name||"").trim() || src.name + " (cópia)", radius:src.radius,
+        points:structuredClone(src.points), admin_token:uid(), created_at:now() };
+      save(); return { code:c, name:d.games[c].name };
+    },
+    async reportPosition(token, lat, lng, acc){
+      const pl = db().players[token]; if (!pl) return;
+      Object.assign(pl, { last_lat:lat, last_lng:lng, last_acc:acc ?? null, last_seen:now() }); save();
+    },
+    async adminTrack(pin, code){
+      checkPin(pin); const g = game(code);
+      const pls = Object.values(db().players).filter(p => p.code === g.code);
+      return { code:g.code, name:g.name, radius:g.radius, now:now(),
+        points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
+          solved_by:pls.filter(x => x.solves && x.solves[i+1]).map(x => ({ nickname:x.nickname, solved_at:x.solves[i+1] }))
+            .sort((a,b) => a.solved_at.localeCompare(b.solved_at)) })),
+        players:pls.map(x => ({ id:x.token, nickname:x.nickname, step:x.step, wrong:x.wrong_count, started_at:x.started_at,
+          finished_at:x.finished_at, lat:x.last_lat ?? null, lng:x.last_lng ?? null, acc:x.last_acc ?? null, last_seen:x.last_seen ?? null }))
+          .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
+            : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
+    },
+    async adminDelete(pin, code){
+      checkPin(pin); const g = game(code), d = db();
+      delete d.games[g.code];
+      Object.keys(d.players).forEach(t => { if (d.players[t].code === g.code) delete d.players[t]; });
+      save(); return { ok:true };
     }
   };
 })();
@@ -307,11 +422,16 @@ function toast(msg, ms=3200){
 function show(view){
   S.view = view;
   $("#home").hidden = view !== "home";
-  $("#mapScreen").hidden = !(view === "org" || view === "play");
+  $("#mapScreen").hidden = !(view === "org" || view === "play" || view === "track");
+  if (view !== "track") clearInterval(S.trackTimer);
   $("#board").hidden = view !== "board";
+  $("#admin").hidden = view !== "admin";
   if (view !== "board") clearInterval(S.boardTimer);
-  if (view === "org" || view === "play") { ensureMap(); setTimeout(() => map.invalidateSize(), 50); }
+  if (view === "org" || view === "play" || view === "track") { ensureMap(); setTimeout(() => map.invalidateSize(), 50); }
   if (view === "home") renderHome();
+  if (view === "admin") renderAdmin();
+  const hash = view === "admin" ? "#admin" : "";
+  if (location.hash !== hash && (hash || location.hash === "#admin")) history.replaceState(null, "", hash || location.pathname + location.search);
 }
 function openSheet(html){ $("#sheetBody").innerHTML = html; $("#sheet").hidden = false; }
 function closeSheet(){ $("#sheet").hidden = true; clearInterval(S.lockTimer); }
@@ -352,7 +472,15 @@ function setPos(lat, lng, acc){
     meMarker = L.marker([lat,lng], { icon:L.divIcon({ className:"", html:'<div class="me"></div>', iconSize:[18,18], iconAnchor:[9,9] }), interactive:false, zIndexOffset:1000 }).addTo(map);
   } else { meMarker.setLatLng([lat,lng]); accCircle.setLatLng([lat,lng]).setRadius(acc||0); }
   if (!S.centered && S.view === "org") { map.setView([lat,lng], 17); S.centered = true; }
-  if (S.view === "play") renderPlayHud();
+  if (S.view === "play") { renderPlayHud(); reportPos(); }
+}
+// Envia a posição ao servidor no máximo a cada 10 s, para o organizador acompanhar
+function reportPos(){
+  const g = S.game; if (!g || g.finished || !S.pos) return;
+  const t = Date.now(), last = S.lastReport;
+  if (last && t - last.t < 10000) return;
+  S.lastReport = { t };
+  API.reportPosition(g.token, S.pos.lat, S.pos.lng, S.acc).catch(() => {});
 }
 async function keepAwake(){ try { S.wakeLock = await navigator.wakeLock?.request("screen"); } catch(e){} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.view === "play") keepAwake(); });
@@ -414,7 +542,6 @@ $("#recBtn").addEventListener("click", async () => {
   try { startPlay(await API.recoverPlayer(code, nick, rec)); toast("Jogo retomado."); } catch(err) { toast(err.message); }
 });
 $("#nick").addEventListener("change", () => store.set("goodhunt_nick", $("#nick").value.trim()));
-$("#orgBtn").addEventListener("click", () => { show("org"); renderOrg(); startGPS(); });
 $("#joinBtn").addEventListener("click", async () => {
   const nick = $("#nick").value.trim(), code = $("#joinCode").value.trim().toUpperCase();
   if (!nick) { $("#nick").focus(); return toast("Escreve o teu nome primeiro."); }
@@ -436,10 +563,11 @@ function renderOrg(){
   $("#topPanel").innerHTML = `
     <div class="panel-head">
       <button class="iconbtn" id="orgBack" aria-label="Voltar">←</button>
-      <div class="grow"><label class="label" for="gName">Organizar</label>
+      <div class="grow"><label class="label" for="gName">${d.editing ? "A editar · " + esc(d.editing) : "Jogo novo"}</label>
         <input id="gName" class="title-input" placeholder="Nome do jogo" value="${esc(d.name)}"></div>
     </div>
-    <p class="note" style="margin:0">Toca no mapa para colocar um posto. A ordem dos toques é a ordem do percurso; o último é o tesouro.</p>`;
+    <p class="note" style="margin:0">Toca no mapa para colocar um posto. A ordem dos toques é a ordem do percurso; o último é o tesouro.</p>
+    ${d.editing && d.players ? `<p class="note" style="margin:0;color:var(--bad)">${d.players === 1 ? "Já entrou 1 jogador" : `Já entraram ${d.players} jogadores`}. Ao guardar, quem está a meio passa a seguir os postos novos a partir do posto em que está.</p>` : ""}`;
   $("#bottomPanel").innerHTML = `
     <div class="row" style="align-items:center">
       <div class="field" style="flex:1 1 120px"><label class="label" for="gRadius">Raio de chegada</label>
@@ -448,9 +576,9 @@ function renderOrg(){
     </div>
     <div class="row">
       <button class="btn ghost small" id="orgClear"${d.points.length ? "" : " disabled"}>Limpar</button>
-      <button class="btn flag" id="orgPublish"${d.points.length >= 2 ? "" : " disabled"}>Publicar jogo</button>
+      <button class="btn flag" id="orgPublish"${d.points.length >= 2 ? "" : " disabled"}>${d.editing ? "Guardar" : "Publicar jogo"}</button>
     </div>`;
-  $("#orgBack").onclick = () => show("home");
+  $("#orgBack").onclick = () => show("admin");
   $("#gName").oninput = e => { d.name = e.target.value; saveDraft(); };
   $("#gRadius").onchange = e => { d.radius = +e.target.value; saveDraft(); drawOrgMap(); };
   $("#orgClear").onclick = () => {
@@ -458,7 +586,7 @@ function renderOrg(){
       <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn" id="confirmClear" style="background:var(--bad);color:#fff">Apagar</button></div>`);
     $("#confirmClear").onclick = () => { d.points = []; saveDraft(); closeSheet(); renderOrg(); };
   };
-  $("#orgPublish").onclick = publish;
+  $("#orgPublish").onclick = d.editing ? saveEdit : publish;
   drawOrgMap();
 }
 function drawOrgMap(){
@@ -508,7 +636,7 @@ async function publish(){
   try {
     const d = S.draft, res = await API.createGame(d.name, d.radius, d.points);
     const mine = store.get("goodhunt_org_games") || []; mine.push({ code:res.code, name:res.name, admin_token:res.admin_token }); store.set("goodhunt_org_games", mine);
-    S.draft = { name:"", radius:d.radius, points:[] }; saveDraft();
+    S.draft = { name:"", radius:d.radius, points:[] }; saveDraft(); renderOrg();
     openSheet(`<div class="label">Jogo publicado</div><h2>${esc(res.name)}</h2>
       <p class="note" style="margin:0">Os jogadores entram com este código:</p>
       <div class="code">${esc(res.code)}</div>
@@ -519,6 +647,171 @@ async function publish(){
   } catch(err) { toast(err.message); }
   finally { S.busy = false; }
 }
+async function saveEdit(){
+  if (S.busy) return; S.busy = true;
+  try {
+    const d = S.draft, res = await API.adminSave(adminPin(), d.editing, d.name, d.radius, d.points);
+    S.draft = { name:"", radius:d.radius, points:[] }; saveDraft();
+    toast(`Alterações guardadas em ${res.name}.`); show("admin");
+  } catch(err) { adminError(err); }
+  finally { S.busy = false; }
+}
+
+/* ===== BACKOFFICE DO ORGANIZADOR ===== */
+const adminPin = () => sessionStorage.getItem("goodhunt_pin");
+function adminError(err){
+  if (/PIN|tentativas/.test(err.message)) { sessionStorage.removeItem("goodhunt_pin"); if (S.view !== "admin") show("admin"); else renderAdmin(); }
+  toast(err.message);
+}
+async function renderAdmin(){
+  const pin = adminPin();
+  $("#pinForm").hidden = !!pin; $("#adminBody").hidden = !pin; $("#adminLogout").hidden = !pin;
+  if (!pin) { $("#pinInput").value = ""; setTimeout(() => $("#pinInput").focus(), 50); return; }
+  $("#gamesList").innerHTML = `<p class="note">A carregar…</p>`;
+  try {
+    const games = await API.adminList(pin);
+    S.adminGames = games;
+    $("#gamesList").innerHTML = games.length ? games.map(g => `
+      <div class="card game">
+        <div class="game-head">
+          <div class="grow"><h3>${esc(g.name)}</h3>
+            <div class="game-meta">${g.points} postos · raio ${g.radius} m · ${g.players} jogador${g.players === 1 ? "" : "es"}${g.finished ? `, ${g.finished} já ${g.finished === 1 ? "terminou" : "terminaram"}` : ""}${g.created_at ? " · criado a " + new Date(g.created_at).toLocaleDateString("pt-PT") : ""}</div></div>
+          <div class="game-code">${esc(g.code)}</div>
+        </div>
+        <div class="game-actions">
+          <button class="btn flag track" data-act="track" data-code="${esc(g.code)}">Acompanhar</button>
+          <button class="btn ghost" data-act="edit" data-code="${esc(g.code)}">Editar</button>
+          <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">Duplicar</button>
+          <button class="btn ghost" data-act="board" data-code="${esc(g.code)}">Classificação</button>
+          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}">Apagar</button>
+        </div>
+      </div>`).join("") : `<p class="note">Ainda não há jogos. Cria o primeiro.</p>`;
+  } catch(err) { $("#gamesList").innerHTML = ""; adminError(err); }
+}
+$("#pinForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pin = $("#pinInput").value.trim(); if (!pin) return;
+  try { await API.adminLogin(pin); sessionStorage.setItem("goodhunt_pin", pin); renderAdmin(); }
+  catch(err) { $("#pinInput").value = ""; toast(err.message); }
+});
+$("#adminLogout").onclick = () => { sessionStorage.removeItem("goodhunt_pin"); renderAdmin(); };
+$("#adminBack").onclick = e => { e.preventDefault(); show("home"); };
+$("#adminNew").onclick = () => {
+  if (S.draft.editing) S.draft = { name:"", radius:S.draft.radius || 25, points:[] };
+  saveDraft(); S.centered = false; show("org"); renderOrg(); startGPS();
+};
+$("#gamesList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b || S.busy) return;
+  const code = b.dataset.code, g = (S.adminGames || []).find(x => x.code === code) || { name:code, players:0 };
+  if (b.dataset.act === "board") return openBoard(code);
+  if (b.dataset.act === "track") return openTrack(code);
+  if (b.dataset.act === "edit") {
+    S.busy = true;
+    try {
+      const full = await API.adminGet(adminPin(), code);
+      S.draft = { name:full.name, radius:full.radius, points:full.points, editing:full.code, players:full.players };
+      saveDraft(); S.centered = false; show("org"); renderOrg(); startGPS();
+    } catch(err) { adminError(err); }
+    finally { S.busy = false; }
+  }
+  if (b.dataset.act === "copy") {
+    openSheet(`<div class="label">Duplicar ${esc(code)}</div><h2>Nome da cópia</h2>
+      <p class="note" style="margin:0">A cópia fica com os mesmos postos e perguntas, um código novo e nenhum jogador.</p>
+      <div class="field"><label class="label" for="copyName">Nome</label><input id="copyName" value="${esc(g.name + " (cópia)")}"></div>
+      <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn flag" id="copyGo">Duplicar</button></div>`);
+    setTimeout(() => $("#copyName").select(), 50);
+    $("#copyGo").onclick = async () => {
+      try { const r = await API.adminCopy(adminPin(), code, $("#copyName").value); closeSheet(); toast(`Criado ${r.name} com o código ${r.code}.`); renderAdmin(); }
+      catch(err) { closeSheet(); adminError(err); }
+    };
+  }
+  if (b.dataset.act === "del") {
+    openSheet(`<div class="label">Apagar ${esc(code)}</div><h2>Apagar ${esc(g.name)}?</h2>
+      <p class="note" style="margin:0">${g.players === 1 ? "Apaga também o jogador que já entrou e a classificação. " : g.players ? `Apaga também os ${g.players} jogadores que já entraram e a classificação. ` : ""}Esta ação não se pode desfazer.</p>
+      <div class="row"><button class="btn ghost" onclick="closeSheet()">Cancelar</button><button class="btn" id="delGo" style="background:var(--bad);color:#fff">Apagar</button></div>`);
+    $("#delGo").onclick = async () => {
+      try {
+        await API.adminDelete(adminPin(), code); closeSheet();
+        store.set("goodhunt_org_games", (store.get("goodhunt_org_games") || []).filter(x => x.code !== code));
+        toast(`Jogo ${code} apagado.`); renderAdmin();
+      } catch(err) { closeSheet(); adminError(err); }
+    };
+  }
+});
+/* ===== ACOMPANHAR UM JOGO (organizador) ===== */
+function teamIcon(p, stale){
+  const ini = esc((p.nickname.trim()[0] || "?").toUpperCase());
+  return L.divIcon({ className:"", iconSize:[80,56], iconAnchor:[40,14],
+    html:`<div class="team${stale ? " stale" : ""}${p.finished_at ? " fin" : ""}"><div class="dot">${ini}</div><div class="n">${esc(p.nickname)}</div></div>` });
+}
+function ago(ms){
+  const s = Math.max(0, Math.round(ms/1000));
+  return s < 60 ? `há ${s} s` : s < 3600 ? `há ${Math.floor(s/60)} min` : `há ${Math.floor(s/3600)} h`;
+}
+function openTrack(code){
+  S.track = { code, data:null, fitted:false };
+  show("track"); layers.clearLayers();
+  $("#topPanel").innerHTML = `
+    <div class="panel-head">
+      <button class="iconbtn" id="trackBack" aria-label="Voltar">←</button>
+      <div class="grow"><div class="label">Acompanhar · ${esc(code)}</div><h3 id="trackTitle" style="font-size:24px">—</h3></div>
+      <button class="iconbtn" id="trackBoard" aria-label="Classificação" title="Classificação">☰</button>
+    </div>`;
+  $("#bottomPanel").innerHTML = `<div class="label" id="trackSum">A carregar…</div><div class="teams" id="trackTeams"></div>`;
+  $("#trackBack").onclick = () => show("admin");
+  $("#trackBoard").onclick = () => openBoard(code);
+  $("#trackTeams").onclick = e => {
+    const b = e.target.closest("button[data-i]"); if (!b) return;
+    const p = S.track.data.players[+b.dataset.i];
+    if (p.lat != null) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17));
+    else toast(`${p.nickname} ainda não enviou a posição.`);
+  };
+  loadTrack(); clearInterval(S.trackTimer); S.trackTimer = setInterval(loadTrack, 5000);
+}
+async function loadTrack(){
+  if (S.view !== "track") return;
+  try {
+    const d = await API.adminTrack(adminPin(), S.track.code); S.track.data = d;
+    const now = new Date(d.now), total = d.points.length;
+    $("#trackTitle").textContent = d.name;
+    layers.clearLayers();
+    if (total > 1) L.polyline(d.points.map(p => [p.lat,p.lng]), { color:"#EE6A1F", weight:3, dashArray:"6 8", opacity:.6, interactive:false }).addTo(layers);
+    d.points.forEach((p, i) => {
+      const last = i === total - 1, n = p.solved_by.length;
+      L.circle([p.lat,p.lng], { radius:d.radius, color:n ? "#1E7F47" : "#EE6A1F", weight:1, fillOpacity:.08, interactive:false }).addTo(layers);
+      L.marker([p.lat,p.lng], { icon:L.divIcon({ className:"", iconSize:[80,52], iconAnchor:[40,17],
+        html:`<div class="ctl${last ? " last" : ""}${n ? " done" : ""}"><div class="f"></div><div class="n">${last ? "Tesouro" : "Posto " + p.seq} · ${n}</div></div>` }) })
+        .on("click", () => showPointSolvers(p, last)).addTo(layers);
+    });
+    const withPos = d.players.filter(p => p.lat != null);
+    withPos.forEach(p => {
+      const stale = !p.last_seen || now - new Date(p.last_seen) > 120000;
+      L.marker([p.lat,p.lng], { icon:teamIcon(p, stale), zIndexOffset:1000 })
+        .on("click", () => toast(`${p.nickname}: ${p.finished_at ? "terminou" : `posto ${p.step+1} de ${total}`}, visto ${ago(now - new Date(p.last_seen))}.`)).addTo(layers);
+    });
+    if (!S.track.fitted && (total || withPos.length)) {
+      map.fitBounds(L.latLngBounds([...d.points.map(p => [p.lat,p.lng]), ...withPos.map(p => [p.lat,p.lng])]).pad(.2), { maxZoom:17 });
+      S.track.fitted = true;
+    }
+    const fin = d.players.filter(p => p.finished_at).length;
+    $("#trackSum").textContent = d.players.length
+      ? `${d.players.length} equipa${d.players.length === 1 ? "" : "s"} · ${fin} ${fin === 1 ? "terminou" : "terminaram"} · ao vivo`
+      : "Ainda nenhuma equipa entrou · ao vivo";
+    $("#trackTeams").innerHTML = d.players.map((p, i) => `
+      <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}">${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
+        <span class="grow"><b>${esc(p.nickname)}</b><div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}</div></span>
+        <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>`).join("");
+  } catch(err) { clearInterval(S.trackTimer); adminError(err); }
+}
+function showPointSolvers(p, last){
+  const list = p.solved_by;
+  openSheet(`<div class="label">${last ? "Tesouro" : "Posto " + p.seq}</div><h2>${esc(p.question)}</h2>
+    ${list.length ? `<p class="note" style="margin:0">Descoberto por ${list.length} equipa${list.length === 1 ? "" : "s"}, por ordem de chegada:</p>
+      <ol class="solvers">${list.map((x, i) => `<li><span><b>${i+1}.</b> ${esc(x.nickname)}</span><span class="note">${new Date(x.solved_at).toLocaleTimeString("pt-PT")}</span></li>`).join("")}</ol>`
+      : `<p class="note" style="margin:0">Ainda nenhuma equipa descobriu este posto.</p>`}
+    <button class="btn ghost" onclick="closeSheet()">Fechar</button>`);
+}
+window.addEventListener("hashchange", () => { if (location.hash === "#admin" && S.view !== "admin") show("admin"); });
 
 /* ===== JOGADOR ===== */
 function startPlay(state){
@@ -640,12 +933,16 @@ async function loadBoard(){
 }
 $("#boardBack").onclick = () => {
   if (S.backTo === "play" && S.game && !S.game.finished) { show("play"); drawPlayMap(); }
-  else show("home");
+  else if (S.backTo === "track" && S.track) openTrack(S.track.code);
+  else show(S.backTo === "admin" || S.backTo === "org" ? "admin" : "home");
 };
 
-show("home");
-// Abrir a app a meio de um jogo leva logo ao mapa
-{ const sess = store.get("goodhunt_session"); if (sess) resumeGame(sess.code, sess.token).catch(() => {}); }
+if (location.hash === "#admin") show("admin");
+else {
+  show("home");
+  // Abrir a app a meio de um jogo leva logo ao mapa
+  { const sess = store.get("goodhunt_session"); if (sess) resumeGame(sess.code, sess.token).catch(() => {}); }
+}
 </script>
 </body>
 </html>
