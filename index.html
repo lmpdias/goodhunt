@@ -60,6 +60,12 @@ textarea{resize:vertical;min-height:72px}
 .brand img{width:calc(var(--u)*30);height:calc(var(--u)*30);max-width:70vw;max-height:70vw;display:block}
 .brand p{margin:0;color:var(--muted)}
 .resume{display:flex;flex-direction:column;gap:8px}
+.picks{display:flex;flex-direction:column;gap:var(--u)}
+.pick{display:flex;align-items:center;gap:var(--u);min-height:calc(var(--u)*6);padding:var(--u) calc(var(--u)*2);border:1.5px solid var(--line);border-radius:var(--u);background:var(--surface);text-align:left;cursor:pointer;width:100%}
+.pick .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.pick .c{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.08em;color:var(--flag)}
+.pick[aria-pressed=true]{border-color:var(--flag);box-shadow:0 0 0 1px var(--flag)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:0 var(--u);border-radius:calc(var(--u)/2);border:1px solid var(--line);color:var(--muted);margin-left:calc(var(--u)/2)}
 .stack{display:flex;flex-direction:column;gap:12px}
 .appver{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--u);min-height:calc(var(--u)*3);font-size:12px;line-height:calc(var(--u)*2);color:var(--muted)}
 .appver .linkbtn{font-size:12px;align-self:center}
@@ -173,6 +179,7 @@ a.btn{text-decoration:none}
   <div class="card">
     <h3 style="font-size:24px">Jogar</h3>
     <div class="field"><label class="label" for="nick">O teu nome</label><input id="nick" maxlength="30" autocomplete="nickname" placeholder="Ex.: Equipa Lobo"></div>
+    <div class="field" id="gamePick" hidden><div class="label">Jogos a decorrer · toca para escolher</div><div class="picks" id="picks"></div></div>
     <div class="field"><label class="label" for="joinCode">Código do jogo</label><input id="joinCode" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
     <button class="btn flag" id="joinBtn" data-ic="play">Entrar no jogo</button>
     <button class="linkbtn" id="recToggle" aria-expanded="false">Já começaste este jogo noutro telemóvel?</button>
@@ -231,7 +238,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.14.0";
+const APP_VERSION = "1.15.0";
 const APP_DATE = "2026-12-18";
 
 const CONFIG = {
@@ -326,6 +333,8 @@ const OnlineAPI = {
   adminCopy:  (pin, code, name) => rpcAdmin("admin_copy_game", { p_pin:pin, p_code:code, p_name:name }),
   adminDelete:(pin, code) => rpcAdmin("admin_delete_game", { p_pin:pin, p_code:code }),
   adminTrack: (pin, code) => rpcAdmin("admin_track_game", { p_pin:pin, p_code:code }),
+  adminSetListed: (pin, code, listed) => rpcAdmin("admin_set_listed", { p_pin:pin, p_code:code, p_listed:listed }),
+  listGames:  () => rpc("list_games", {}),
   reportPosition: (token, lat, lng, acc) => rpc("report_position", { p_token:token, p_lat:lat, p_lng:lng, p_acc:acc ?? null }),
   recoverPlayer:(code, nick, rec) => rpc("recover_player", { p_code:code, p_nickname:nick, p_recovery:rec })
 };
@@ -421,14 +430,14 @@ const LocalAPI = (() => {
     async adminList(pin){
       checkPin(pin);
       const pls = Object.values(db().players);
-      return Object.values(db().games).map(g => ({ code:g.code, name:g.name, radius:g.radius, created_at:g.created_at || null,
+      return Object.values(db().games).map(g => ({ code:g.code, name:g.name, radius:g.radius, created_at:g.created_at || null, listed:g.listed !== false,
         points:g.points.length, players:pls.filter(p => p.code === g.code).length,
         finished:pls.filter(p => p.code === g.code && p.finished_at).length }))
         .sort((a,b) => (b.created_at || "").localeCompare(a.created_at || ""));
     },
     async adminGet(pin, code){
       checkPin(pin); const g = game(code);
-      return { code:g.code, name:g.name, radius:g.radius, points:structuredClone(g.points),
+      return { code:g.code, name:g.name, radius:g.radius, listed:g.listed !== false, points:structuredClone(g.points),
         players:Object.values(db().players).filter(p => p.code === g.code).length };
     },
     async adminSave(pin, code, name, radius, points){
@@ -449,6 +458,12 @@ const LocalAPI = (() => {
     async reportPosition(token, lat, lng, acc){
       const pl = db().players[token]; if (!pl) return;
       Object.assign(pl, { last_lat:lat, last_lng:lng, last_acc:acc ?? null, last_seen:now() }); save();
+    },
+    async adminSetListed(pin, code, listed){ checkPin(pin); game(code).listed = listed !== false; save(); return { ok:true }; },
+    async listGames(){
+      return Object.values(db().games).filter(g => g.listed !== false)
+        .sort((a,b) => (b.created_at || "").localeCompare(a.created_at || "")).slice(0, 20)
+        .map(g => ({ code:g.code, name:g.name, points:g.points.length }));
     },
     async adminTrack(pin, code){
       checkPin(pin); const g = game(code);
@@ -551,20 +566,39 @@ async function keepAwake(){ try { S.wakeLock = await navigator.wakeLock?.request
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.view === "play") keepAwake(); });
 
 /* ===== INÍCIO ===== */
+store.del("goodhunt_org_games");   // lista antiga de jogos do organizador, já não usada
 function renderHome(){
   $("#modeBanner").innerHTML = ONLINE
     ? "<b>Modo online.</b> Os jogos ficam no servidor e todos os telemóveis veem a mesma classificação."
     : "<b>Modo demo.</b> Tudo fica guardado neste dispositivo, por isso organizador e jogadores têm de usar o mesmo telemóvel. Liga o Supabase para jogar em grupo.";
   $("#nick").value = store.get("goodhunt_nick") || $("#nick").value;
-  const sess = store.get("goodhunt_session"), mine = store.get("goodhunt_org_games") || [];
+  // Os jogos do organizador estão na área do organizador; aqui fica só o jogo em curso do jogador
+  const sess = store.get("goodhunt_session");
   let html = "";
   if (sess) html += `<button class="btn ghost" data-act="resume">${ic("play")}<span>Continuar jogo ${esc(sess.code)}</span>${ic("next")}</button>`;
-  mine.slice(-3).reverse().forEach(g => {
-    html += `<button class="btn ghost" data-act="board" data-code="${esc(g.code)}">${ic("trophy")}<span>Classificação · ${esc(g.name)} (${esc(g.code)})</span>${ic("next")}</button>`;
-  });
   if (html) html = `<div class="label">Recentes</div>` + html;
   $("#resume").innerHTML = html;
+  loadPicks();
 }
+// Jogos a decorrer: o organizador escolhe no editor quais aparecem aqui
+async function loadPicks(){
+  try {
+    const games = await API.listGames();
+    $("#gamePick").hidden = !games.length;
+    $("#picks").innerHTML = games.map(g => `<button class="pick" data-code="${esc(g.code)}" aria-pressed="false">${ic("flag")}<span class="grow"><b>${esc(g.name)}</b><span class="note" style="display:block">${g.points} postos</span></span><span class="c">${esc(g.code)}</span></button>`).join("");
+    markPick();
+  } catch(err) { $("#gamePick").hidden = true; }
+}
+function markPick(){
+  const code = $("#joinCode").value.trim().toUpperCase();
+  document.querySelectorAll("#picks .pick").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.code === code)));
+}
+$("#picks").addEventListener("click", e => {
+  const b = e.target.closest(".pick"); if (!b) return;
+  $("#joinCode").value = b.dataset.code; markPick();
+  if (!$("#nick").value.trim()) $("#nick").focus(); else $("#joinBtn").focus();
+});
+$("#joinCode").addEventListener("input", markPick);
 /* Retomar: o progresso está no servidor; o telemóvel guarda só a chave do jogador de cada jogo */
 const isUnknownPlayer = err => /Jogador desconhecido/.test(err?.message || "");
 function savedTokens(){
@@ -588,7 +622,6 @@ async function resumeGame(code, token){
 }
 $("#resume").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.act === "board") openBoard(b.dataset.code);
   if (b.dataset.act === "resume") {
     const sess = store.get("goodhunt_session");
     try { if (!await resumeGame(sess.code, sess.token)) toast("Esse jogo já não existe no servidor."); } catch(err) {}
@@ -632,6 +665,7 @@ function renderOrg(){
         <input id="gName" class="title-input" placeholder="Nome do jogo" value="${esc(d.name)}"></div>
     </div>
     <p class="note" style="margin:0">Toca no mapa para colocar um posto. A ordem dos toques é a ordem do percurso; o último é o tesouro.</p>
+    <label class="toggle"><input type="checkbox" id="gListed"${d.listed !== false ? " checked" : ""}> Mostrar na lista de jogos do ecrã inicial</label>
     ${d.editing && d.players ? `<p class="note" style="margin:0;color:var(--bad)">${d.players === 1 ? "Já entrou 1 jogador" : `Já entraram ${d.players} jogadores`}. Ao guardar, quem está a meio passa a seguir os postos novos a partir do posto em que está.</p>` : ""}`;
   $("#bottomPanel").innerHTML = `
     <div class="row" style="align-items:center">
@@ -646,6 +680,7 @@ function renderOrg(){
     </div>`;
   $("#orgBack").onclick = () => show("admin");
   $("#gName").oninput = e => { d.name = e.target.value; saveDraft(); };
+  $("#gListed").onchange = e => { d.listed = e.target.checked; saveDraft(); };
   $("#gRadius").onchange = e => { d.radius = +e.target.value; saveDraft(); drawOrgMap(); };
   $("#orgClear").onclick = () => {
     openSheet(`<h2>Apagar todos os postos?</h2><p class="note">Esta ação não se pode desfazer.</p>
@@ -757,7 +792,7 @@ async function publish(){
   if (S.busy) return; S.busy = true;
   try {
     const d = S.draft, res = await API.createGame(d.name, d.radius, d.points);
-    const mine = store.get("goodhunt_org_games") || []; mine.push({ code:res.code, name:res.name, admin_token:res.admin_token }); store.set("goodhunt_org_games", mine);
+    if (d.listed === false) await API.adminSetListed(adminPin(), res.code, false).catch(() => toast("O jogo ficou visível na lista. Esconde-o ao editar."));
     S.draft = { name:"", radius:d.radius, points:[] }; saveDraft(); renderOrg();
     openSheet(`<div class="label">Jogo publicado</div><h2>${esc(res.name)}</h2>
       <p class="note" style="margin:0">Os jogadores entram com este código:</p>
@@ -773,6 +808,7 @@ async function saveEdit(){
   if (S.busy) return; S.busy = true;
   try {
     const d = S.draft, res = await API.adminSave(adminPin(), d.editing, d.name, d.radius, d.points);
+    await API.adminSetListed(adminPin(), d.editing, d.listed !== false);
     S.draft = { name:"", radius:d.radius, points:[] }; saveDraft();
     toast(`Alterações guardadas em ${res.name}.`); show("admin");
   } catch(err) { adminError(err); }
@@ -796,7 +832,7 @@ async function renderAdmin(){
     $("#gamesList").innerHTML = games.length ? games.map(g => `
       <div class="card game">
         <div class="game-head">
-          <div class="grow"><h3>${esc(g.name)}</h3>
+          <div class="grow"><h3>${esc(g.name)}${g.listed === false ? `<span class="tag">Escondido</span>` : ""}</h3>
             <div class="game-meta">${g.points} postos · raio ${g.radius} m · ${g.players} jogador${g.players === 1 ? "" : "es"}${g.finished ? `, ${g.finished} já ${g.finished === 1 ? "terminou" : "terminaram"}` : ""}${g.created_at ? " · criado a " + new Date(g.created_at).toLocaleDateString("pt-PT") : ""}</div></div>
           <div class="game-code">${esc(g.code)}</div>
         </div>
@@ -831,7 +867,7 @@ $("#gamesList").addEventListener("click", async e => {
     S.busy = true;
     try {
       const full = await API.adminGet(adminPin(), code);
-      S.draft = { name:full.name, radius:full.radius, points:full.points, editing:full.code, players:full.players };
+      S.draft = { name:full.name, radius:full.radius, points:full.points, editing:full.code, players:full.players, listed:full.listed !== false };
       saveDraft(); S.centered = false; show("org"); renderOrg(); startGPS();
     } catch(err) { adminError(err); }
     finally { S.busy = false; }
@@ -868,7 +904,6 @@ $("#gamesList").addEventListener("click", async e => {
     $("#delGo").onclick = async () => {
       try {
         await API.adminDelete(adminPin(), code); closeSheet();
-        store.set("goodhunt_org_games", (store.get("goodhunt_org_games") || []).filter(x => x.code !== code));
         toast(`Jogo ${code} apagado.`); renderAdmin();
       } catch(err) { closeSheet(); adminError(err); }
     };

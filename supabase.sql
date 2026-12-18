@@ -55,6 +55,9 @@ do $$ begin
   end if;
 end $$;
 
+-- O organizador escolhe se o jogo aparece na lista do ecrã inicial
+alter table games add column if not exists listed boolean not null default true;
+
 -- Última posição conhecida de cada equipa, para o organizador acompanhar o jogo
 alter table players add column if not exists last_lat  double precision;
 alter table players add column if not exists last_lng  double precision;
@@ -357,6 +360,7 @@ begin
   return jsonb_build_object('games', coalesce((
     select jsonb_agg(jsonb_build_object(
              'code', g.code, 'name', g.name, 'radius', g.radius_m, 'created_at', g.created_at,
+             'listed', g.listed,
              'points',   (select count(*) from points  where game_id = g.id),
              'players',  (select count(*) from players where game_id = g.id),
              'finished', (select count(*) from players where game_id = g.id and finished_at is not null))
@@ -371,7 +375,7 @@ begin
   if e is not null then return jsonb_build_object('error', e); end if;
   select * into g from games where code = upper(trim(p_code));
   if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
-  return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m,
+  return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'listed', g.listed,
     'players', (select count(*) from players where game_id = g.id),
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
@@ -443,6 +447,26 @@ begin
       from players pl where pl.game_id = g.id), '[]'::jsonb));
 end $$;
 
+-- Mostra ou esconde o jogo na lista do ecrã inicial
+create or replace function admin_set_listed(p_pin text, p_code text, p_listed boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin);
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  update games set listed = coalesce(p_listed, true) where code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Lista pública do ecrã inicial: só nome, código e número de postos, nunca coordenadas
+create or replace function list_games()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x.j order by x.created_at desc), '[]'::jsonb) from (
+    select g.created_at, jsonb_build_object('code', g.code, 'name', g.name,
+             'points', (select count(*) from points where game_id = g.id)) j
+    from games g where g.listed order by g.created_at desc limit 20) x
+$$;
+
 -- Apaga o jogo, os postos e os jogadores
 create or replace function admin_delete_game(p_pin text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -466,11 +490,13 @@ revoke all on function create_game(text, int, jsonb), join_game(text, text), get
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
-  report_position(uuid, float8, float8, float8) from public;
+  report_position(uuid, float8, float8, float8),
+  admin_set_listed(text, text, boolean), list_games() from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
   leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
-  report_position(uuid, float8, float8, float8) to anon, authenticated;
+  report_position(uuid, float8, float8, float8),
+  admin_set_listed(text, text, boolean), list_games() to anon, authenticated;
