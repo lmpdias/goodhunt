@@ -31,6 +31,8 @@ alter table points add column if not exists conclusion text;
 alter table points add column if not exists points_ok    int not null default 5  check (points_ok between 0 and 1000);
 alter table points add column if not exists points_wrong int not null default 2  check (points_wrong between 0 and 1000);
 alter table points alter column points_ok set default 5;
+-- Pontos que custa abrir a Hint (0 = grátis)
+alter table points add column if not exists hint_cost int not null default 0 check (hint_cost between 0 and 1000);
 
 create table if not exists players (
   id           uuid primary key default gen_random_uuid(),
@@ -74,12 +76,22 @@ create table if not exists solves (
   primary key (player_id, seq)
 );
 
+-- Por equipa e por posto: se abriu a Hint e quantas respostas erradas deu
+create table if not exists attempts (
+  player_id uuid not null references players(id) on delete cascade,
+  seq       int  not null,
+  wrong     int  not null default 0,
+  hint_at   timestamptz,
+  primary key (player_id, seq)
+);
+
 -- Ninguém lê nem escreve nas tabelas diretamente.
 alter table games   enable row level security;
 alter table points  enable row level security;
 alter table players enable row level security;
 alter table solves  enable row level security;
-revoke all on games, points, players, solves from anon, authenticated;
+alter table attempts enable row level security;
+revoke all on games, points, players, solves, attempts from anon, authenticated;
 
 -- Distância em metros (Haversine)
 create or replace function _dist_m(lat1 float8, lng1 float8, lat2 float8, lng2 float8)
@@ -157,14 +169,16 @@ begin
       raise exception 'O posto % não tem resposta certa válida', i;
     end if;
     if coalesce((p->>'points_ok')::int, 5) not between 0 and 1000
-       or coalesce((p->>'points_wrong')::int, 2) not between 0 and 1000 then
+       or coalesce((p->>'points_wrong')::int, 2) not between 0 and 1000
+       or coalesce((p->>'hint_cost')::int, 0) not between 0 and 1000 then
       raise exception 'Os pontos do posto % têm de estar entre 0 e 1000', i;
     end if;
-    insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong)
+    insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong, hint_cost)
     values (p_game, i, (p->>'lat')::float8, (p->>'lng')::float8,
             trim(p->>'question'), p->'options', (p->>'correct')::int,
             nullif(trim(p->>'hint'), ''), nullif(trim(p->>'conclusion'), ''),
-            coalesce((p->>'points_ok')::int, 5), coalesce((p->>'points_wrong')::int, 2));
+            coalesce((p->>'points_ok')::int, 5), coalesce((p->>'points_wrong')::int, 2),
+            coalesce((p->>'hint_cost')::int, 0));
   end loop;
 end $$;
 
@@ -221,7 +235,7 @@ end $$;
 -- O jogador diz "cheguei": o servidor mede a distância e só então mostra a pergunta
 create or replace function check_in(p_token uuid, p_lat float8, p_lng float8)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare pl players; g games; t points; d float8;
+declare pl players; g games; t points; d float8; opened boolean;
 begin
   select * into pl from players where token = p_token;
   if not found then raise exception 'Jogador desconhecido'; end if;
@@ -235,9 +249,34 @@ begin
   if d > g.radius_m then
     return jsonb_build_object('ok', false, 'distance', round(d));
   end if;
+  opened := exists (select 1 from attempts where player_id = pl.id and seq = t.seq and hint_at is not null);
   return jsonb_build_object('ok', true, 'distance', round(d),
-    'question', t.question, 'options', t.options, 'hint', t.hint,
+    'question', t.question, 'options', t.options,
+    'has_hint', t.hint is not null, 'hint_cost', t.hint_cost,
+    'hint', case when opened then t.hint end,
     'points_ok', t.points_ok, 'points_wrong', t.points_wrong, 'locked_until', pl.locked_until);
+end $$;
+
+-- Abrir a Hint do posto atual: só junto ao posto, e desconta o custo uma vez
+create or replace function open_hint(p_token uuid, p_lat float8, p_lng float8)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare pl players; g games; t points; d float8; a attempts;
+begin
+  select * into pl from players where token = p_token for update;
+  if not found then raise exception 'Jogador desconhecido'; end if;
+  if pl.finished_at is not null then raise exception 'O jogo já terminou'; end if;
+  select * into g from games where id = pl.game_id;
+  select * into t from points where game_id = pl.game_id and seq = pl.step + 1;
+  if t.hint is null then raise exception 'Este posto não tem Hint'; end if;
+  d := _dist_m(p_lat, p_lng, t.lat, t.lng);
+  if d > g.radius_m then raise exception 'Estás fora do raio do posto'; end if;
+  select * into a from attempts where player_id = pl.id and seq = t.seq;
+  if a.hint_at is null then
+    insert into attempts (player_id, seq, hint_at) values (pl.id, t.seq, now())
+    on conflict (player_id, seq) do update set hint_at = now();
+    update players set score = score - t.hint_cost where id = pl.id returning * into pl;
+  end if;
+  return jsonb_build_object('hint', t.hint, 'state', _state(pl));
 end $$;
 
 create or replace function answer(p_token uuid, p_lat float8, p_lng float8, p_choice int)
@@ -261,6 +300,8 @@ begin
     update players set wrong_count = wrong_count + 1, score = score - t.points_wrong,
                        locked_until = now() + interval '30 seconds'
     where id = pl.id returning * into pl;
+    insert into attempts (player_id, seq, wrong) values (pl.id, t.seq, 1)
+    on conflict (player_id, seq) do update set wrong = attempts.wrong + 1;
     return jsonb_build_object('correct', false, 'locked_until', pl.locked_until, 'state', _state(pl));
   end if;
 
@@ -286,7 +327,15 @@ returns jsonb language sql security definer set search_path = public as $$
     'players', coalesce((
       select jsonb_agg(jsonb_build_object(
                'nickname', p.nickname, 'step', p.step, 'wrong', p.wrong_count,
-               'score', p.score, 'started_at', p.started_at, 'finished_at', p.finished_at)
+               'score', p.score, 'started_at', p.started_at, 'finished_at', p.finished_at,
+               -- Por posto: tentativas até acertar (ou erros até agora, no posto atual) e se abriu a Hint
+               'postos', coalesce((select jsonb_agg(jsonb_build_object(
+                   'seq', s.n, 'solved', s.n <= p.step,
+                   'tries', case when s.n <= p.step then coalesce(a.wrong, 0) + 1 else coalesce(a.wrong, 0) end,
+                   'hint', a.hint_at is not null) order by s.n)
+                 from generate_series(1, p.step + 1) s(n)
+                 left join attempts a on a.player_id = p.id and a.seq = s.n
+                 where s.n <= p.step or a.player_id is not null), '[]'::jsonb))
              order by p.finished_at asc nulls last, p.step desc, p.started_at asc)
       from players p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code))
@@ -307,7 +356,7 @@ returns jsonb language sql security definer set search_path = public as $$
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
         'options', p.options, 'correct', p.correct,
         'hint', p.hint, 'conclusion', p.conclusion,
-        'points_ok', p.points_ok, 'points_wrong', p.points_wrong) order by p.seq)
+        'points_ok', p.points_ok, 'points_wrong', p.points_wrong, 'hint_cost', p.hint_cost) order by p.seq)
       from points p where p.game_id = g.id), '[]'::jsonb))
   from games g where g.code = upper(trim(p_code)) and g.admin_token = p_admin_token
 $$;
@@ -384,7 +433,7 @@ begin
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
         'options', p.options, 'correct', p.correct,
         'hint', p.hint, 'conclusion', p.conclusion,
-        'points_ok', p.points_ok, 'points_wrong', p.points_wrong) order by p.seq)
+        'points_ok', p.points_ok, 'points_wrong', p.points_wrong, 'hint_cost', p.hint_cost) order by p.seq)
       from points p where p.game_id = g.id), '[]'::jsonb));
 end $$;
 
@@ -419,8 +468,8 @@ begin
   insert into games (code, name, radius_m)
   values (_new_code(), coalesce(nullif(trim(p_name), ''), src.name || ' (cópia)'), src.radius_m)
   returning * into g;
-  insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong)
-  select g.id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong from points where game_id = src.id;
+  insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong, hint_cost)
+  select g.id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong, hint_cost from points where game_id = src.id;
   return jsonb_build_object('code', g.code, 'name', g.name);
 end $$;
 
@@ -506,7 +555,7 @@ revoke all on function create_game(text, int, jsonb), join_game(text, text), get
   admin_delete_game(text, text), admin_track_game(text, text),
   report_position(uuid, float8, float8, float8),
   admin_set_listed(text, text, boolean), list_games(),
-  admin_set_simulate(text, text, boolean) from public;
+  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8) from public;
 grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int),
   leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
@@ -515,4 +564,4 @@ grant execute on function create_game(text, int, jsonb), join_game(text, text), 
   admin_delete_game(text, text), admin_track_game(text, text),
   report_position(uuid, float8, float8, float8),
   admin_set_listed(text, text, boolean), list_games(),
-  admin_set_simulate(text, text, boolean) to anon, authenticated;
+  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8) to anon, authenticated;
