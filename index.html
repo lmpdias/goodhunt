@@ -300,7 +300,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.27.0";
+const APP_VERSION = "1.28.0";
 const APP_DATE = "2026-12-21";
 
 const CONFIG = {
@@ -716,7 +716,7 @@ const LocalAPI = (() => {
     async listGames(){
       return Object.values(db().games).filter(g => g.listed !== false)
         .sort((a,b) => (b.created_at || "").localeCompare(a.created_at || "")).slice(0, 20)
-        .map(g => ({ code:g.code, name:g.name, points:g.points.length }));
+        .map(g => ({ code:g.code, name:g.name, owner:orgs()[g.owner]?.name ?? null, points:g.points.length }));
     },
     async adminTrack(s, code){
       const g = myGame(me(s), code);
@@ -890,7 +890,7 @@ async function loadPicks(){
   try {
     const games = await API.listGames();
     $("#gamePick").hidden = !games.length;
-    $("#picks").innerHTML = games.map(g => `<button class="pick" data-code="${esc(g.code)}" aria-pressed="false">${ic("flag")}<span class="grow"><b>${esc(g.name)}</b><span class="note" style="display:block">${g.points} postos</span></span><span class="c">${esc(g.code)}</span></button>`).join("");
+    $("#picks").innerHTML = games.map(g => `<button class="pick" data-code="${esc(g.code)}" aria-pressed="false">${ic("flag")}<span class="grow"><b>${esc(g.name)}</b><span class="note" style="display:block">${g.owner ? `de ${esc(g.owner)} · ` : ""}${g.points} postos</span></span><span class="c">${esc(g.code)}</span></button>`).join("");
     markPick();
   } catch(err) { $("#gamePick").hidden = true; }
 }
