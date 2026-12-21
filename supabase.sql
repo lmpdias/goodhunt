@@ -218,19 +218,8 @@ begin
   end loop;
 end $$;
 
--- Criar um jogo: só na área do organizador, com o PIN
+-- Os jogos criam-se na área do organizador (admin_create_game, mais abaixo)
 drop function if exists create_game(text, int, jsonb);
-create or replace function admin_create_game(p_pin text, p_name text, p_radius int, p_points jsonb)
-returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin); g games;
-begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  insert into games (code, name, radius_m)
-  values (_new_code(), coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'), coalesce(p_radius, 25))
-  returning * into g;
-  perform _insert_points(g.id, p_points);
-  return jsonb_build_object('code', g.code, 'name', g.name);
-end $$;
 
 create or replace function join_game(p_code text, p_nickname text)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -521,9 +510,18 @@ $$;
 -- Função antiga, de antes da área do organizador: já não é usada e abria o jogo só com um token
 drop function if exists admin_game(text, uuid);
 
--- ===== Backoffice do organizador (protegido por PIN) =====
--- O PIN fica só no servidor. Depois de 5 PINs errados seguidos, o backoffice
--- bloqueia 5 minutos. Para mudar o PIN: update settings set admin_pin = 'novo';
+-- ===== Área do organizador: organizadores com nome e PIN =====
+-- Cada organizador entra com o nome e um PIN de 6 a 12 dígitos, guardado só em hash (bcrypt).
+-- Depois de 5 PINs errados seguidos, esse organizador fica bloqueado 5 minutos (os outros não).
+-- Ao entrar, recebe uma chave de sessão que vale 12 horas desde o último uso; as funções admin_*
+-- recebem essa chave em vez do PIN e devolvem { error } em vez de lançar exceção.
+-- Cada jogo tem um dono (games.owner_id). O organizador só vê e mexe nos seus; o super user vê e
+-- mexe em todos. Um jogo com "Permitir duplicar" (games.allow_copy) pode ser duplicado por qualquer
+-- organizador: a cópia leva só o nome, o raio e os postos, e fica dele.
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
+-- PIN antigo, único para todos. Só serve para criar o super user da primeira vez.
 create table if not exists settings (
   id               int primary key default 1 check (id = 1),
   admin_pin        text not null default '1234',
@@ -534,60 +532,237 @@ insert into settings (id) values (1) on conflict (id) do nothing;
 alter table settings enable row level security;
 revoke all on settings from anon, authenticated;
 
--- Devolve null se o PIN está certo, senão a mensagem de erro.
--- Não lança exceção para que a contagem de tentativas erradas fique gravada.
-create or replace function _pin_error(p_pin text)
-returns text language plpgsql set search_path = public as $$
-declare st settings;
+create table if not exists organizers (
+  id               uuid primary key default gen_random_uuid(),
+  name             text not null check (char_length(name) between 1 and 30),
+  pin_hash         text not null,
+  is_super         boolean not null default false,
+  must_change      boolean not null default false,   -- tem de escolher um PIN novo ao entrar
+  pin_fails        int not null default 0,
+  pin_locked_until timestamptz,
+  created_at       timestamptz not null default now()
+);
+create unique index if not exists organizers_name on organizers (lower(name));
+alter table organizers enable row level security;
+revoke all on organizers from anon, authenticated;
+
+create table if not exists org_sessions (
+  token        uuid primary key default gen_random_uuid(),
+  organizer_id uuid not null references organizers(id) on delete cascade,
+  expires_at   timestamptz not null
+);
+create index if not exists org_sessions_organizer on org_sessions (organizer_id);
+alter table org_sessions enable row level security;
+revoke all on org_sessions from anon, authenticated;
+
+alter table games add column if not exists owner_id uuid references organizers(id) on delete set null;
+alter table games add column if not exists allow_copy boolean not null default false;
+
+-- Super user: criado uma vez com o PIN antigo. Se o PIN tiver menos de 6 dígitos, a app pede um novo.
+insert into organizers (name, pin_hash, is_super, must_change)
+select 'Luís', extensions.crypt(s.admin_pin, extensions.gen_salt('bf')), true, s.admin_pin !~ '^[0-9]{6,12}$'
+from settings s where s.id = 1 and not exists (select 1 from organizers where is_super);
+-- Jogos sem dono (os de antes dos organizadores) passam para o super user
+update games set owner_id = (select id from organizers where is_super order by created_at limit 1)
+where owner_id is null;
+
+-- Funções do PIN único, substituídas pelas de baixo
+drop function if exists _pin_error(text);
+drop function if exists admin_login(text);
+drop function if exists admin_list_games(text);
+drop function if exists admin_get_game(text, text);
+drop function if exists admin_save_game(text, text, text, int, jsonb);
+drop function if exists admin_copy_game(text, text, text);
+drop function if exists admin_track_game(text, text);
+drop function if exists admin_set_listed(text, text, boolean);
+drop function if exists admin_set_simulate(text, text, boolean);
+drop function if exists admin_delete_team(text, text, uuid);
+drop function if exists admin_delete_game(text, text);
+drop function if exists admin_create_game(text, text, int, jsonb);
+
+-- Organizador da sessão (null se a chave não existe ou expirou). Cada uso prolonga a sessão.
+create or replace function _org(p_sess text)
+returns organizers language plpgsql set search_path = public as $$
+declare o organizers; t uuid;
 begin
-  select * into st from settings where id = 1 for update;
-  if st.pin_locked_until is not null and st.pin_locked_until > now() then
-    return format('Demasiadas tentativas erradas. Tenta daqui a %s min.',
-                  ceil(extract(epoch from st.pin_locked_until - now()) / 60));
-  end if;
-  if p_pin is not distinct from st.admin_pin then
-    if st.pin_fails > 0 then update settings set pin_fails = 0, pin_locked_until = null where id = 1; end if;
-    return null;
-  end if;
-  update settings set pin_fails = case when pin_fails + 1 >= 5 then 0 else pin_fails + 1 end,
-                      pin_locked_until = case when pin_fails + 1 >= 5 then now() + interval '5 minutes' end
-  where id = 1;
-  return 'PIN errado';
+  begin t := p_sess::uuid; exception when others then return null; end;
+  select og.* into o from org_sessions s join organizers og on og.id = s.organizer_id
+  where s.token = t and s.expires_at > now();
+  if not found then return null; end if;
+  update org_sessions set expires_at = now() + interval '12 hours' where token = t;
+  return o;
 end $$;
 
-create or replace function admin_login(p_pin text)
+-- Resposta para uma sessão que não vale: a app volta ao ecrã de entrada
+create or replace function _no_session()
+returns jsonb language sql immutable set search_path = public as $$
+  select jsonb_build_object('error', 'A sessão terminou. Entra outra vez.', 'login', true)
+$$;
+
+-- Jogo pelo código, se o organizador lhe pode mexer (dono ou super user) ou, com p_copy, duplicá-lo
+create or replace function _org_game(o organizers, p_code text, p_copy boolean default false)
+returns games language sql stable set search_path = public as $$
+  select g.* from games g
+  where g.code = upper(trim(p_code))
+    and (o.is_super or g.owner_id = o.id or (p_copy and g.allow_copy))
+$$;
+
+create or replace function _org_info(o organizers)
+returns jsonb language sql stable set search_path = public as $$
+  select jsonb_build_object('name', o.name, 'super', o.is_super, 'must_change', o.must_change)
+$$;
+
+create or replace function admin_login(p_name text, p_pin text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin);
+declare o organizers; t uuid;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
+  select * into o from organizers where lower(name) = lower(trim(p_name)) for update;
+  if not found then return jsonb_build_object('error', 'Nome ou PIN errados'); end if;
+  if o.pin_locked_until is not null and o.pin_locked_until > now() then
+    return jsonb_build_object('error', format('Demasiadas tentativas erradas. Tenta daqui a %s min.',
+                              ceil(extract(epoch from o.pin_locked_until - now()) / 60)));
+  end if;
+  if p_pin is null or o.pin_hash <> extensions.crypt(p_pin, o.pin_hash) then
+    update organizers set pin_fails = case when pin_fails + 1 >= 5 then 0 else pin_fails + 1 end,
+                          pin_locked_until = case when pin_fails + 1 >= 5 then now() + interval '5 minutes' end
+    where id = o.id;
+    return jsonb_build_object('error', 'Nome ou PIN errados');
+  end if;
+  update organizers set pin_fails = 0, pin_locked_until = null where id = o.id;
+  delete from org_sessions where expires_at < now();
+  insert into org_sessions (organizer_id, expires_at) values (o.id, now() + interval '12 hours') returning token into t;
+  return _org_info(o) || jsonb_build_object('session', t);
+end $$;
+
+create or replace function admin_logout(p_sess text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  delete from org_sessions where token::text = p_sess;
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function admin_list_games(p_pin text)
+-- Mudar o próprio PIN (pede o atual)
+create or replace function admin_change_pin(p_sess text, p_old text, p_new text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin);
+declare o organizers := _org(p_sess);
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  return jsonb_build_object('games', coalesce((
+  if o.id is null then return _no_session(); end if;
+  if p_old is null or o.pin_hash <> extensions.crypt(p_old, o.pin_hash) then
+    return jsonb_build_object('error', 'O PIN atual está errado');
+  end if;
+  if coalesce(p_new, '') !~ '^[0-9]{6,12}$' then
+    return jsonb_build_object('error', 'O PIN novo tem de ter de 6 a 12 algarismos');
+  end if;
+  if p_new = p_old then return jsonb_build_object('error', 'O PIN novo tem de ser diferente do atual'); end if;
+  update organizers set pin_hash = extensions.crypt(p_new, extensions.gen_salt('bf')), must_change = false where id = o.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ----- Só o super user: organizadores -----
+create or replace function admin_list_organizers(p_sess text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess);
+begin
+  if o.id is null then return _no_session(); end if;
+  if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
+  return jsonb_build_object('organizers', coalesce((
+    select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'super', x.is_super,
+             'must_change', x.must_change, 'created_at', x.created_at,
+             'games', (select count(*) from games where owner_id = x.id))
+           order by x.is_super desc, lower(x.name))
+    from organizers x), '[]'::jsonb));
+end $$;
+
+create or replace function admin_create_organizer(p_sess text, p_name text, p_pin text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess); n text := trim(coalesce(p_name, ''));
+begin
+  if o.id is null then return _no_session(); end if;
+  if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
+  if char_length(n) not between 1 and 30 then return jsonb_build_object('error', 'O nome tem de ter de 1 a 30 caracteres'); end if;
+  if coalesce(p_pin, '') !~ '^[0-9]{6,12}$' then return jsonb_build_object('error', 'O PIN tem de ter de 6 a 12 algarismos'); end if;
+  if exists (select 1 from organizers where lower(name) = lower(n)) then
+    return jsonb_build_object('error', 'Já existe um organizador com esse nome');
+  end if;
+  insert into organizers (name, pin_hash, must_change) values (n, extensions.crypt(p_pin, extensions.gen_salt('bf')), true);
+  return jsonb_build_object('ok', true, 'name', n);
+end $$;
+
+-- PIN novo para quem se esqueceu: desbloqueia, termina as sessões dele e obriga-o a escolher outro
+create or replace function admin_reset_organizer_pin(p_sess text, p_id uuid, p_pin text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess);
+begin
+  if o.id is null then return _no_session(); end if;
+  if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
+  if p_id = o.id then return jsonb_build_object('error', 'Para o teu PIN usa Mudar PIN'); end if;
+  if coalesce(p_pin, '') !~ '^[0-9]{6,12}$' then return jsonb_build_object('error', 'O PIN tem de ter de 6 a 12 algarismos'); end if;
+  update organizers set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf')), must_change = true,
+                        pin_fails = 0, pin_locked_until = null
+  where id = p_id;
+  if not found then return jsonb_build_object('error', 'Organizador não encontrado'); end if;
+  delete from org_sessions where organizer_id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Apaga um organizador; os jogos dele passam para o super user que o apaga
+create or replace function admin_delete_organizer(p_sess text, p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess); n int;
+begin
+  if o.id is null then return _no_session(); end if;
+  if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
+  if exists (select 1 from organizers where id = p_id and is_super) then
+    return jsonb_build_object('error', 'Não dá para apagar um super user');
+  end if;
+  update games set owner_id = o.id where owner_id = p_id;
+  get diagnostics n = row_count;
+  delete from organizers where id = p_id;
+  if not found then return jsonb_build_object('error', 'Organizador não encontrado'); end if;
+  return jsonb_build_object('ok', true, 'games', n);
+end $$;
+
+-- ----- Jogos -----
+-- Os meus jogos (o super user vê todos) e os que outros deixam duplicar
+create or replace function admin_list_games(p_sess text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess);
+begin
+  if o.id is null then return _no_session(); end if;
+  return jsonb_build_object('me', _org_info(o), 'games', coalesce((
     select jsonb_agg(jsonb_build_object(
              'code', g.code, 'name', g.name, 'radius', g.radius_m, 'created_at', g.created_at,
-             'listed', g.listed, 'simulate', g.allow_simulate,
+             'listed', g.listed, 'simulate', g.allow_simulate, 'copy', g.allow_copy,
+             'owner', ow.name, 'mine', g.owner_id = o.id, 'edit', o.is_super or g.owner_id = o.id,
              'points',   (select count(*) from points  where game_id = g.id),
              'players',  (select count(*) from players where game_id = g.id and not pending),
              'finished', (select count(*) from players where game_id = g.id and finished_at is not null))
-           order by g.created_at desc)
-    from games g), '[]'::jsonb));
+           order by (g.owner_id = o.id) desc, g.created_at desc)
+    from games g left join organizers ow on ow.id = g.owner_id
+    where o.is_super or g.owner_id = o.id or g.allow_copy), '[]'::jsonb));
 end $$;
 
-create or replace function admin_get_game(p_pin text, p_code text)
+create or replace function admin_create_game(p_sess text, p_name text, p_radius int, p_points jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin); g games;
+declare o organizers := _org(p_sess); g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  select * into g from games where code = upper(trim(p_code));
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  if o.id is null then return _no_session(); end if;
+  insert into games (code, name, radius_m, owner_id)
+  values (_new_code(), coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'), coalesce(p_radius, 25), o.id)
+  returning * into g;
+  perform _insert_points(g.id, p_points);
+  return jsonb_build_object('code', g.code, 'name', g.name);
+end $$;
+
+create or replace function admin_get_game(p_sess text, p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess); g games;
+begin
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
   return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'listed', g.listed,
-    'simulate', g.allow_simulate,
+    'simulate', g.allow_simulate, 'copy', g.allow_copy,
     'players', (select count(*) from players where game_id = g.id and not pending),
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'lat', p.lat, 'lng', p.lng, 'question', p.question,
@@ -600,15 +775,16 @@ end $$;
 -- Substitui nome, raio e postos. O código mantém-se, por isso quem já tem o
 -- código continua a entrar. Jogadores a meio que fiquem para lá do último
 -- posto passam a ter o tesouro como posto atual.
-create or replace function admin_save_game(p_pin text, p_code text, p_name text, p_radius int, p_points jsonb)
+create or replace function admin_save_game(p_sess text, p_code text, p_name text, p_radius int, p_points jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin); g games; total int;
+declare o organizers := _org(p_sess); g games; total int;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
   update games set name = coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'),
                    radius_m = coalesce(p_radius, radius_m)
-  where code = upper(trim(p_code)) returning * into g;
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  where id = g.id returning * into g;
   delete from points where game_id = g.id;
   perform _insert_points(g.id, p_points);
   total := jsonb_array_length(p_points);
@@ -617,16 +793,18 @@ begin
   return jsonb_build_object('code', g.code, 'name', g.name);
 end $$;
 
--- Cópia com código novo e sem jogadores
-create or replace function admin_copy_game(p_pin text, p_code text, p_name text)
+-- Cópia com código novo: só o nome, o raio e os postos, sem jogadores nem resultados. Fica de quem
+-- duplica. A cópia de um jogo de outro organizador começa escondida da lista do ecrã inicial.
+create or replace function admin_copy_game(p_sess text, p_code text, p_name text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin); src games; g games;
+declare o organizers := _org(p_sess); src games; g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  select * into src from games where code = upper(trim(p_code));
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
-  insert into games (code, name, radius_m)
-  values (_new_code(), coalesce(nullif(trim(p_name), ''), src.name || ' (cópia)'), src.radius_m)
+  if o.id is null then return _no_session(); end if;
+  src := _org_game(o, p_code, true);
+  if src.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  insert into games (code, name, radius_m, owner_id, listed)
+  values (_new_code(), coalesce(nullif(trim(p_name), ''), src.name || ' (cópia)'), src.radius_m, o.id,
+          src.owner_id is not distinct from o.id)
   returning * into g;
   insert into points (game_id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong, hint_cost)
   select g.id, seq, lat, lng, question, options, correct, hint, conclusion, points_ok, points_wrong, hint_cost from points where game_id = src.id;
@@ -634,13 +812,13 @@ begin
 end $$;
 
 -- Acompanhamento: postos com quem os descobriu e última posição de cada equipa
-create or replace function admin_track_game(p_pin text, p_code text)
+create or replace function admin_track_game(p_sess text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin); g games;
+declare o organizers := _org(p_sess); g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  select * into g from games where code = upper(trim(p_code));
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
   return jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m, 'now', now(),
     'points', coalesce((select jsonb_agg(jsonb_build_object(
         'seq', p.seq, 'lat', p.lat, 'lng', p.lng, 'question', p.question,
@@ -664,24 +842,38 @@ begin
 end $$;
 
 -- Mostra ou esconde o jogo na lista do ecrã inicial
-create or replace function admin_set_listed(p_pin text, p_code text, p_listed boolean)
+create or replace function admin_set_listed(p_sess text, p_code text, p_listed boolean)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin);
+declare o organizers := _org(p_sess); g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  update games set listed = coalesce(p_listed, true) where code = upper(trim(p_code));
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  update games set listed = coalesce(p_listed, true) where id = g.id;
   return jsonb_build_object('ok', true);
 end $$;
 
 -- Liga ou desliga "Simular posição" num jogo
-create or replace function admin_set_simulate(p_pin text, p_code text, p_simulate boolean)
+create or replace function admin_set_simulate(p_sess text, p_code text, p_simulate boolean)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin);
+declare o organizers := _org(p_sess); g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  update games set allow_simulate = coalesce(p_simulate, false) where code = upper(trim(p_code));
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  update games set allow_simulate = coalesce(p_simulate, false) where id = g.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Deixa (ou não) os outros organizadores duplicarem o jogo
+create or replace function admin_set_copy(p_sess text, p_code text, p_copy boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess); g games;
+begin
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  update games set allow_copy = coalesce(p_copy, false) where id = g.id;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -694,27 +886,30 @@ returns jsonb language sql stable security definer set search_path = public as $
     from games g where g.listed order by g.created_at desc limit 20) x
 $$;
 
+
 -- Exclui uma equipa: sai da classificação e do Ao vivo, com os jogadores, postos e tentativas dela.
 -- Nos telemóveis da equipa aparece "Jogador desconhecido" e a app volta ao início.
-create or replace function admin_delete_team(p_pin text, p_code text, p_team uuid)
+create or replace function admin_delete_team(p_sess text, p_code text, p_team uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin);
+declare o organizers := _org(p_sess); g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  delete from players pl using games g
-  where pl.id = p_team and pl.game_id = g.id and g.code = upper(trim(p_code));
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  delete from players where id = p_team and game_id = g.id;
   if not found then return jsonb_build_object('error', 'Equipa não encontrada'); end if;
   return jsonb_build_object('ok', true);
 end $$;
 
 -- Apaga o jogo, os postos e os jogadores
-create or replace function admin_delete_game(p_pin text, p_code text)
+create or replace function admin_delete_game(p_sess text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare e text := _pin_error(p_pin);
+declare o organizers := _org(p_sess); g games;
 begin
-  if e is not null then return jsonb_build_object('error', e); end if;
-  delete from games where code = upper(trim(p_code));
-  if not found then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  if o.id is null then return _no_session(); end if;
+  g := _org_game(o, p_code);
+  if g.id is null then return jsonb_build_object('error', 'Jogo não encontrado'); end if;
+  delete from games where id = g.id;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -723,27 +918,34 @@ revoke all on function _state(players) from public, anon, authenticated;
 revoke all on function _dist_m(float8, float8, float8, float8) from public, anon, authenticated;
 revoke all on function _recovery_code() from public, anon, authenticated;
 revoke all on function _team_id(uuid), _me(uuid), _team_name(uuid) from public, anon, authenticated;
-revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
+revoke all on function _new_code(), _insert_points(uuid, jsonb), _org(text), _no_session(),
+  _org_game(organizers, text, boolean), _org_info(organizers)
   from public, anon, authenticated;
-revoke all on function admin_create_game(text, text, int, jsonb), join_game(text, text), get_state(uuid),
+revoke all on function join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
-  leaderboard(text), recover_player(text, text, text), admin_delete_team(text, text, uuid),
-  admin_login(text), admin_list_games(text), admin_get_game(text, text),
-  admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
-  admin_delete_game(text, text), admin_track_game(text, text),
-  report_position(uuid, float8, float8, float8),
-  admin_set_listed(text, text, boolean), list_games(),
-  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int),
+  leaderboard(text), recover_player(text, text, text), report_position(uuid, float8, float8, float8),
+  list_games(), open_hint(uuid, float8, float8, int),
   create_team(text, text, text), join_team(text, text, text),
-  new_team(text), find_team(text, text), rename_team(text, text, text) from public;
-grant execute on function admin_create_game(text, text, int, jsonb), join_game(text, text), get_state(uuid),
+  new_team(text), find_team(text, text), rename_team(text, text, text),
+  admin_login(text, text), admin_logout(text), admin_change_pin(text, text, text),
+  admin_list_organizers(text), admin_create_organizer(text, text, text),
+  admin_reset_organizer_pin(text, uuid, text), admin_delete_organizer(text, uuid),
+  admin_list_games(text), admin_create_game(text, text, int, jsonb), admin_get_game(text, text),
+  admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
+  admin_track_game(text, text), admin_set_listed(text, text, boolean),
+  admin_set_simulate(text, text, boolean), admin_set_copy(text, text, boolean),
+  admin_delete_team(text, text, uuid), admin_delete_game(text, text) from public;
+grant execute on function join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
-  leaderboard(text), recover_player(text, text, text), admin_delete_team(text, text, uuid),
-  admin_login(text), admin_list_games(text), admin_get_game(text, text),
-  admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
-  admin_delete_game(text, text), admin_track_game(text, text),
-  report_position(uuid, float8, float8, float8),
-  admin_set_listed(text, text, boolean), list_games(),
-  admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int),
+  leaderboard(text), recover_player(text, text, text), report_position(uuid, float8, float8, float8),
+  list_games(), open_hint(uuid, float8, float8, int),
   create_team(text, text, text), join_team(text, text, text),
-  new_team(text), find_team(text, text), rename_team(text, text, text) to anon, authenticated;
+  new_team(text), find_team(text, text), rename_team(text, text, text),
+  admin_login(text, text), admin_logout(text), admin_change_pin(text, text, text),
+  admin_list_organizers(text), admin_create_organizer(text, text, text),
+  admin_reset_organizer_pin(text, uuid, text), admin_delete_organizer(text, uuid),
+  admin_list_games(text), admin_create_game(text, text, int, jsonb), admin_get_game(text, text),
+  admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
+  admin_track_game(text, text), admin_set_listed(text, text, boolean),
+  admin_set_simulate(text, text, boolean), admin_set_copy(text, text, boolean),
+  admin_delete_team(text, text, uuid), admin_delete_game(text, text) to anon, authenticated;
