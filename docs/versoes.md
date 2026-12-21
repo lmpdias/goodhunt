@@ -15,7 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
-| 1.29.0 | 21/12/2026 | Vários super users: ao criar um organizador há a caixa "Super user", e em Organizadores › Gerir um super user torna outro organizador super user ou tira-lhe o papel (não o próprio). Um super user só se apaga depois de perder o papel. |
+| 1.29.0 | 21/12/2026 | Vários super users: ao criar um organizador há a caixa "Super user", e em Organizadores › Gerir um super user torna outro organizador super user ou tira-lhe o papel (não o próprio). Um super user só se apaga depois de perder o papel. O super user principal (luis.dias) não perde o papel, não recebe PIN novo de outros e não se apaga. |
 | 1.28.0 | 21/12/2026 | Ecrã inicial: cada jogo da lista mostra o organizador ("de luis.dias · 5 postos"), para distinguir jogos com o mesmo nome. |
 | 1.27.0 | 21/12/2026 | Vários organizadores: cada um entra com nome e PIN (6 a 12 algarismos, guardado em hash) e só vê e mexe nos seus jogos. O super user vê e edita todos e gere os organizadores (criar, PIN novo, apagar; os jogos de quem é apagado passam para ele). Mudar PIN. "Permitir duplicar" em cada jogo: os outros organizadores duplicam só a fonte do jogo. |
 | 1.26.0 | 21/12/2026 | Mapa: rodar com dois dedos, bússola para rodar e voltar ao norte, e botão de ecrã completo que esconde os menus (o jogador fica com a distância ao posto). Ao vivo: excluir uma equipa. Criar jogos passa a exigir o PIN no servidor. |

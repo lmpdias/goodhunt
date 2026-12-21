@@ -562,6 +562,11 @@ alter table games add column if not exists allow_copy boolean not null default f
 insert into organizers (name, pin_hash, is_super, must_change)
 select 'Luís', extensions.crypt(s.admin_pin, extensions.gen_salt('bf')), true, s.admin_pin !~ '^[0-9]{6,12}$'
 from settings s where s.id = 1 and not exists (select 1 from organizers where is_super);
+-- Super user principal (o primeiro, o Luís): ninguém lhe tira o papel, lhe dá um PIN novo nem o apaga
+alter table organizers add column if not exists is_owner boolean not null default false;
+update organizers set is_owner = true
+where id = (select id from organizers where is_super order by created_at limit 1)
+  and not exists (select 1 from organizers where is_owner);
 -- Jogos sem dono (os de antes dos organizadores) passam para o super user
 update games set owner_id = (select id from organizers where is_super order by created_at limit 1)
 where owner_id is null;
@@ -667,7 +672,7 @@ begin
   if o.id is null then return _no_session(); end if;
   if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
   return jsonb_build_object('organizers', coalesce((
-    select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'super', x.is_super, 'me', x.id = o.id,
+    select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'super', x.is_super, 'owner', x.is_owner, 'me', x.id = o.id,
              'must_change', x.must_change, 'created_at', x.created_at,
              'games', (select count(*) from games where owner_id = x.id))
            order by x.is_super desc, lower(x.name))
@@ -699,6 +704,9 @@ begin
   if o.id is null then return _no_session(); end if;
   if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
   if p_id = o.id then return jsonb_build_object('error', 'Não podes mudar o teu próprio papel'); end if;
+  if exists (select 1 from organizers where id = p_id and is_owner) then
+    return jsonb_build_object('error', 'Ninguém tira o papel ao super user principal');
+  end if;
   update organizers set is_super = coalesce(p_super, false) where id = p_id;
   if not found then return jsonb_build_object('error', 'Organizador não encontrado'); end if;
   return jsonb_build_object('ok', true);
@@ -712,6 +720,9 @@ begin
   if o.id is null then return _no_session(); end if;
   if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
   if p_id = o.id then return jsonb_build_object('error', 'Para o teu PIN usa Mudar PIN'); end if;
+  if exists (select 1 from organizers where id = p_id and is_owner) then
+    return jsonb_build_object('error', 'Só o super user principal muda o PIN dele');
+  end if;
   if coalesce(p_pin, '') !~ '^[0-9]{6,12}$' then return jsonb_build_object('error', 'O PIN tem de ter de 6 a 12 algarismos'); end if;
   update organizers set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf')), must_change = true,
                         pin_fails = 0, pin_locked_until = null

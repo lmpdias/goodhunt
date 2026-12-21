@@ -471,7 +471,7 @@ const LocalAPI = (() => {
   const PIN_RE = /^[0-9]{6,12}$/;
   function orgs(){
     const d = db(); d.orgs = d.orgs || {}; d.sess = d.sess || {};
-    if (!Object.values(d.orgs).some(o => o.super)) { const id = uid(); d.orgs[id] = { id, name:"Luís", pin:"1234", super:true, must_change:true, fails:0, created_at:now() }; }
+    if (!Object.values(d.orgs).some(o => o.super)) { const id = uid(); d.orgs[id] = { id, name:"Luís", pin:"1234", super:true, owner:true, must_change:true, fails:0, created_at:now() }; }
     const sup = Object.values(d.orgs).find(o => o.super);
     Object.values(d.games).forEach(g => { if (!g.owner || !d.orgs[g.owner]) g.owner = sup.id; });
     return d.orgs;
@@ -646,7 +646,7 @@ const LocalAPI = (() => {
     },
     async adminOrgs(s){
       const b = boss(s);
-      return Object.values(orgs()).map(o => ({ id:o.id, name:o.name, super:!!o.super, me:o.id === b.id, must_change:!!o.must_change, created_at:o.created_at,
+      return Object.values(orgs()).map(o => ({ id:o.id, name:o.name, super:!!o.super, owner:!!o.owner, me:o.id === b.id, must_change:!!o.must_change, created_at:o.created_at,
         games:Object.values(db().games).filter(g => g.owner === o.id).length }))
         .sort((a,b) => (b.super - a.super) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
     },
@@ -661,12 +661,14 @@ const LocalAPI = (() => {
     async adminSetOrgSuper(s, id, sup){
       const b = boss(s); if (id === b.id) throw new Error("Não podes mudar o teu próprio papel");
       const o = orgs()[id]; if (!o) throw new Error("Organizador não encontrado");
+      if (o.owner) throw new Error("Ninguém tira o papel ao super user principal");
       o.super = sup === true; save(); return { ok:true };
     },
     async adminResetOrgPin(s, id, pin){
       const b = boss(s); if (id === b.id) throw new Error("Para o teu PIN usa Mudar PIN");
       if (!PIN_RE.test(pin || "")) throw new Error("O PIN tem de ter de 6 a 12 algarismos");
       const o = orgs()[id]; if (!o) throw new Error("Organizador não encontrado");
+      if (o.owner) throw new Error("Só o super user principal muda o PIN dele");
       Object.assign(o, { pin, must_change:true, fails:0, locked_until:null });
       Object.keys(db().sess).forEach(t => { if (db().sess[t] === id) delete db().sess[t]; });
       save(); return { ok:true };
@@ -1300,9 +1302,9 @@ function orgsSheet(){
   const load = async () => {
     try {
       const list = await API.adminOrgs(adminSess());
-      $("#orgList").innerHTML = list.map(o => `<li><span class="grow"><b>${esc(o.name)}</b>${o.super ? `<span class="tag">super user</span>` : ""}${o.must_change ? `<span class="tag">PIN provisório</span>` : ""}
+      $("#orgList").innerHTML = list.map(o => `<li><span class="grow"><b>${esc(o.name)}</b>${o.owner ? `<span class="tag">super user principal</span>` : o.super ? `<span class="tag">super user</span>` : ""}${o.must_change ? `<span class="tag">PIN provisório</span>` : ""}
           <div class="note">${o.games} jogo${o.games === 1 ? "" : "s"}</div></span>
-        ${o.me ? "" : `<button class="btn ghost small" data-more="${esc(o.id)}">${ic("edit")}Gerir</button>`}</li>`).join("");
+        ${o.me || o.owner ? "" : `<button class="btn ghost small" data-more="${esc(o.id)}">${ic("edit")}Gerir</button>`}</li>`).join("");
       $("#orgList").onclick = e => {
         const b = e.target.closest("button"); if (!b) return;
         orgManageSheet(list.find(x => x.id === b.dataset.more));
