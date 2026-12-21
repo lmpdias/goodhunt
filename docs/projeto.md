@@ -45,11 +45,11 @@ A plataforma central regista quem termina primeiro.
 - **Sem rede (18.12.2026)**: um service worker (`sw.js`) guarda a app e os mosaicos do mapa que o telemóvel já mostrou, por isso a app abre sem rede, no último posto que o servidor deu. Uma resposta dada sem rede fica guardada e segue sozinha quando a rede volta; quem a valida continua a ser o servidor, e a hora que conta é a de chegada ao servidor. A pergunta de um posto só aparece sem rede se já tinha chegado antes. Uma barra no mapa diz "Sem rede" ou "Ligado". A zona do jogo não se descarrega por antecipação: as regras do OpenStreetMap proíbem-no e revelaria onde ficam os postos seguintes.
 - **Supabase sempre ativo (18.12.2026)**: a tarefa `.github/workflows/manter-supabase-ativo.yml` faz um pedido diário ao servidor para o plano Free não entrar em pausa; se falhar, o GitHub avisa por email. A área do organizador mostra o estado do servidor e, se estiver parado, um link para o reativar no painel do Supabase (a app não o consegue reativar sozinha).
 - **Mapa e equipas (21.12.2026)**: o mapa roda com dois dedos e tem uma bússola que, tocada, põe o norte para cima e, arrastada para os lados, roda o mapa (plugin leaflet-rotate). Um botão põe o mapa em ecrã completo e esconde os menus; o jogador fica só com a distância ao posto, que passa a "Cheguei! Abrir desafio" dentro do raio. No Ao vivo, o organizador exclui uma equipa; nos telemóveis dela o jogo fecha. Criar um jogo passou a exigir o PIN no servidor (antes, qualquer pessoa com a chave pública da app o podia fazer) e a função antiga `admin_game` foi apagada.
+- **Vários organizadores (21.12.2026)**: cada organizador entra com nome e PIN (6 a 12 algarismos, guardado em hash, bloqueio de 5 minutos por organizador) e só vê e mexe nos seus jogos. O Luís é o super user: vê e edita todos os jogos, cria organizadores com um PIN provisório, dá PINs novos e apaga organizadores (os jogos passam para ele). Os jogos que já existiam passaram para ele. Cada organizador muda o seu PIN. Um jogo com "Permitir duplicar" aparece aos outros organizadores, que só o podem duplicar: a cópia leva só a fonte (nome, raio e postos) e fica deles. Optou-se por uma tabela própria em vez do Supabase Auth, que obrigaria a um email por organizador.
 - **Ficou por fazer no protótipo**: a opção "Simular posição" só aparece nos jogos em que o organizador a liga no editor.
 
 ## Próximos passos
 
 1. Fazer um jogo de teste com dois telemóveis, no terreno.
-2. Trocar o PIN provisório da área do organizador por contas de organizador (Supabase Auth), quando houver mais de um organizador.
-3. Detetar no servidor saltos de posição impossíveis.
-4. Teste de campo com um grupo maior.
+2. Detetar no servidor saltos de posição impossíveis.
+3. Teste de campo com um grupo maior.

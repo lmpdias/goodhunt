@@ -176,6 +176,13 @@ tr.done td.pos{color:var(--flag)}
 /* Backoffice */
 .games{display:flex;flex-direction:column;gap:calc(var(--u)*2)}
 .game{gap:calc(var(--u)*2)}
+/* Organizador com sessão aberta e lista de organizadores (super user) */
+.userbar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:var(--u)}
+.userbar .who{flex:1 1 calc(var(--u)*20);min-width:0}
+.orglist{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.orglist li{display:flex;align-items:center;gap:var(--u);padding:var(--u) 0;border-bottom:1px solid var(--line)}
+.orglist li .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.orglist .iconbtn{color:var(--bad)}
 .game-head{display:flex;align-items:flex-start;gap:calc(var(--u)*2)}
 .game-head .grow{flex:1;min-width:0}
 .game-head h3{font-size:24px;overflow-wrap:anywhere}
@@ -248,11 +255,13 @@ a.btn{text-decoration:none}
   <div class="panel-head"><a class="iconbtn" href="#" id="adminBack" aria-label="Voltar ao início" style="text-decoration:none" data-ic="back"></a><div class="grow"><div class="label">Área do organizador</div><h2 style="font-size:32px">Jogos</h2></div><button class="btn ghost small" id="adminLogout" data-ic="logout" hidden>Sair</button></div>
   <div class="card srv wait" id="srvState" aria-live="polite"></div>
   <form id="pinForm" class="card" hidden>
-    <div class="field"><label class="label" for="pinInput">PIN de acesso</label><input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></div>
+    <div class="field"><label class="label" for="orgName">Nome</label><input id="orgName" maxlength="30" autocomplete="username" autocapitalize="words"></div>
+    <div class="field"><label class="label" for="pinInput">PIN</label><input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></div>
     <button class="btn flag" type="submit" data-ic="login">Entrar</button>
   </form>
   <div id="adminBody" hidden>
     <div class="games">
+      <div class="card userbar" id="adminUser"></div>
       <button class="btn flag" id="adminNew" data-ic="plus">Criar jogo novo</button>
       <div id="gamesList" class="games"></div>
     </div>
@@ -291,7 +300,7 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.26.0";
+const APP_VERSION = "1.27.0";
 const APP_DATE = "2026-12-21";
 
 const CONFIG = {
@@ -389,7 +398,7 @@ async function rpc(fn, args){
 // As funções do backoffice devolvem { error } em vez de falhar, para o servidor contar os PINs errados
 async function rpcAdmin(fn, args){
   const data = await rpc(fn, args);
-  if (data && data.error) throw new Error(data.error);
+  if (data && data.error) { const e = new Error(data.error); e.login = !!data.login; throw e; }
   return data;
 }
 const OnlineAPI = {
@@ -404,17 +413,25 @@ const OnlineAPI = {
   openHint:   (token, lat, lng, seq) => rpc("open_hint", { p_token:token, p_lat:lat, p_lng:lng, p_seq:seq ?? null }),
   answer:     (token, lat, lng, choice, seq) => rpc("answer", { p_token:token, p_lat:lat, p_lng:lng, p_choice:choice, p_seq:seq ?? null }),
   leaderboard:(code) => rpc("leaderboard", { p_code:code }),
-  adminCreate:(pin, name, radius, points) => rpcAdmin("admin_create_game", { p_pin:pin, p_name:name, p_radius:radius, p_points:points }),
-  adminDeleteTeam:(pin, code, team) => rpcAdmin("admin_delete_team", { p_pin:pin, p_code:code, p_team:team }),
-  adminLogin: (pin) => rpcAdmin("admin_login", { p_pin:pin }),
-  adminList:  (pin) => rpcAdmin("admin_list_games", { p_pin:pin }).then(r => r.games),
-  adminGet:   (pin, code) => rpcAdmin("admin_get_game", { p_pin:pin, p_code:code }),
-  adminSave:  (pin, code, name, radius, points) => rpcAdmin("admin_save_game", { p_pin:pin, p_code:code, p_name:name, p_radius:radius, p_points:points }),
-  adminCopy:  (pin, code, name) => rpcAdmin("admin_copy_game", { p_pin:pin, p_code:code, p_name:name }),
-  adminDelete:(pin, code) => rpcAdmin("admin_delete_game", { p_pin:pin, p_code:code }),
-  adminTrack: (pin, code) => rpcAdmin("admin_track_game", { p_pin:pin, p_code:code }),
-  adminSetListed: (pin, code, listed) => rpcAdmin("admin_set_listed", { p_pin:pin, p_code:code, p_listed:listed }),
-  adminSetSimulate: (pin, code, on) => rpcAdmin("admin_set_simulate", { p_pin:pin, p_code:code, p_simulate:on }),
+  // Área do organizador: entra-se com nome e PIN e recebe-se uma chave de sessão (s), que as outras funções usam
+  adminLogin: (name, pin) => rpcAdmin("admin_login", { p_name:name, p_pin:pin }),
+  adminLogout:(s) => rpc("admin_logout", { p_sess:s }),
+  adminChangePin:(s, oldPin, newPin) => rpcAdmin("admin_change_pin", { p_sess:s, p_old:oldPin, p_new:newPin }),
+  adminOrgs:  (s) => rpcAdmin("admin_list_organizers", { p_sess:s }).then(r => r.organizers),
+  adminNewOrg:(s, name, pin) => rpcAdmin("admin_create_organizer", { p_sess:s, p_name:name, p_pin:pin }),
+  adminResetOrgPin:(s, id, pin) => rpcAdmin("admin_reset_organizer_pin", { p_sess:s, p_id:id, p_pin:pin }),
+  adminDeleteOrg:(s, id) => rpcAdmin("admin_delete_organizer", { p_sess:s, p_id:id }),
+  adminList:  (s) => rpcAdmin("admin_list_games", { p_sess:s }),
+  adminCreate:(s, name, radius, points) => rpcAdmin("admin_create_game", { p_sess:s, p_name:name, p_radius:radius, p_points:points }),
+  adminGet:   (s, code) => rpcAdmin("admin_get_game", { p_sess:s, p_code:code }),
+  adminSave:  (s, code, name, radius, points) => rpcAdmin("admin_save_game", { p_sess:s, p_code:code, p_name:name, p_radius:radius, p_points:points }),
+  adminCopy:  (s, code, name) => rpcAdmin("admin_copy_game", { p_sess:s, p_code:code, p_name:name }),
+  adminDelete:(s, code) => rpcAdmin("admin_delete_game", { p_sess:s, p_code:code }),
+  adminDeleteTeam:(s, code, team) => rpcAdmin("admin_delete_team", { p_sess:s, p_code:code, p_team:team }),
+  adminTrack: (s, code) => rpcAdmin("admin_track_game", { p_sess:s, p_code:code }),
+  adminSetListed: (s, code, listed) => rpcAdmin("admin_set_listed", { p_sess:s, p_code:code, p_listed:listed }),
+  adminSetSimulate: (s, code, on) => rpcAdmin("admin_set_simulate", { p_sess:s, p_code:code, p_simulate:on }),
+  adminSetCopy: (s, code, on) => rpcAdmin("admin_set_copy", { p_sess:s, p_code:code, p_copy:on }),
   listGames:  () => rpc("list_games", {}),
   reportPosition: (token, lat, lng, acc) => rpc("report_position", { p_token:token, p_lat:lat, p_lng:lng, p_acc:acc ?? null }),
   recoverPlayer:(code, nick, rec) => rpc("recover_player", { p_code:code, p_nickname:nick, p_recovery:rec })
@@ -448,13 +465,35 @@ const LocalAPI = (() => {
     hint:(p.hint||"").trim() || null, conclusion:(p.conclusion||"").trim() || null, points_ok:ptsOk(p), points_wrong:ptsWrong(p), hint_cost:hintCost(p) }));
   // Igual à tabela attempts: por posto, erros e se abriu a Hint
   const att = (pl, seq) => { pl.att = pl.att || {}; return pl.att[seq] = pl.att[seq] || { wrong:0, hint:false }; };
-  function checkPin(pin){ if (pin !== "1234") throw new Error("PIN errado"); }   // no modo demo o PIN é fixo
+  /* Organizadores, como no servidor (no modo demo o PIN fica em claro neste dispositivo).
+     Na primeira vez cria o super user "Luís" com o PIN 1234, que tem de ser trocado ao entrar. */
+  const PIN_RE = /^[0-9]{6,12}$/;
+  function orgs(){
+    const d = db(); d.orgs = d.orgs || {}; d.sess = d.sess || {};
+    if (!Object.values(d.orgs).some(o => o.super)) { const id = uid(); d.orgs[id] = { id, name:"Luís", pin:"1234", super:true, must_change:true, fails:0, created_at:now() }; }
+    const sup = Object.values(d.orgs).find(o => o.super);
+    Object.values(d.games).forEach(g => { if (!g.owner || !d.orgs[g.owner]) g.owner = sup.id; });
+    return d.orgs;
+  }
+  const info = o => ({ name:o.name, super:!!o.super, must_change:!!o.must_change });
+  function me(s){
+    const o = orgs()[db().sess[s]];
+    if (!o) { const e = new Error("A sessão terminou. Entra outra vez."); e.login = true; throw e; }
+    return o;
+  }
+  function boss(s){ const o = me(s); if (!o.super) throw new Error("Só o super user gere organizadores"); return o; }
+  // Jogo que o organizador pode mexer (dono ou super user) ou, com copy, duplicar
+  function myGame(o, code, copy){
+    const g = db().games[(code||"").trim().toUpperCase()];
+    if (!g || !(o.super || g.owner === o.id || (copy && g.allow_copy))) throw new Error("Jogo não encontrado");
+    return g;
+  }
   return {
-    async adminCreate(pin, name, radius, points){
-      checkPin(pin);
+    async adminCreate(s, name, radius, points){
+      const o = me(s);
       if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
       const d = db(); let c; do c = code6(); while (d.games[c]);
-      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points:cleanPoints(points), created_at:now() };
+      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points:cleanPoints(points), created_at:now(), owner:o.id };
       save(); return { code:c, name:d.games[c].name };
     },
     async joinGame(code, nick){
@@ -583,22 +622,75 @@ const LocalAPI = (() => {
           : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at));
       return { game_name:g.name, code:g.code, now:now(), total:g.points.length, players };
     },
-    async adminLogin(pin){ checkPin(pin); return { ok:true }; },
-    async adminList(pin){
-      checkPin(pin);
-      const pls = Object.values(db().players).filter(p => !p.pending);
-      return Object.values(db().games).map(g => ({ code:g.code, name:g.name, radius:g.radius, created_at:g.created_at || null, listed:g.listed !== false, simulate:g.allow_simulate === true,
-        points:g.points.length, players:pls.filter(p => p.code === g.code).length,
-        finished:pls.filter(p => p.code === g.code && p.finished_at).length }))
-        .sort((a,b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    async adminLogin(name, pin){
+      const o = Object.values(orgs()).find(x => x.name.toLowerCase() === (name||"").trim().toLowerCase());
+      if (!o) throw new Error("Nome ou PIN errados");
+      if (o.locked_until && new Date(o.locked_until) > new Date()) throw new Error(`Demasiadas tentativas erradas. Tenta daqui a ${Math.ceil((new Date(o.locked_until) - new Date()) / 60000)} min.`);
+      if (o.pin !== pin) {
+        o.fails = (o.fails || 0) + 1;
+        if (o.fails >= 5) { o.fails = 0; o.locked_until = new Date(Date.now() + 300000).toISOString(); }
+        save(); throw new Error("Nome ou PIN errados");
+      }
+      o.fails = 0; o.locked_until = null;
+      const t = uid(); db().sess[t] = o.id; save();
+      return { ...info(o), session:t };
     },
-    async adminGet(pin, code){
-      checkPin(pin); const g = game(code);
-      return { code:g.code, name:g.name, radius:g.radius, listed:g.listed !== false, simulate:g.allow_simulate === true, points:structuredClone(g.points),
+    async adminLogout(s){ orgs(); delete db().sess[s]; save(); return { ok:true }; },
+    async adminChangePin(s, oldPin, newPin){
+      const o = me(s);
+      if (o.pin !== oldPin) throw new Error("O PIN atual está errado");
+      if (!PIN_RE.test(newPin || "")) throw new Error("O PIN novo tem de ter de 6 a 12 algarismos");
+      if (newPin === oldPin) throw new Error("O PIN novo tem de ser diferente do atual");
+      o.pin = newPin; o.must_change = false; save(); return { ok:true };
+    },
+    async adminOrgs(s){
+      boss(s);
+      return Object.values(orgs()).map(o => ({ id:o.id, name:o.name, super:!!o.super, must_change:!!o.must_change, created_at:o.created_at,
+        games:Object.values(db().games).filter(g => g.owner === o.id).length }))
+        .sort((a,b) => (b.super - a.super) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    },
+    async adminNewOrg(s, name, pin){
+      boss(s); const n = (name||"").trim();
+      if (!n || n.length > 30) throw new Error("O nome tem de ter de 1 a 30 caracteres");
+      if (!PIN_RE.test(pin || "")) throw new Error("O PIN tem de ter de 6 a 12 algarismos");
+      if (Object.values(orgs()).some(o => o.name.toLowerCase() === n.toLowerCase())) throw new Error("Já existe um organizador com esse nome");
+      const id = uid(); orgs()[id] = { id, name:n, pin, super:false, must_change:true, fails:0, created_at:now() }; save();
+      return { ok:true, name:n };
+    },
+    async adminResetOrgPin(s, id, pin){
+      const b = boss(s); if (id === b.id) throw new Error("Para o teu PIN usa Mudar PIN");
+      if (!PIN_RE.test(pin || "")) throw new Error("O PIN tem de ter de 6 a 12 algarismos");
+      const o = orgs()[id]; if (!o) throw new Error("Organizador não encontrado");
+      Object.assign(o, { pin, must_change:true, fails:0, locked_until:null });
+      Object.keys(db().sess).forEach(t => { if (db().sess[t] === id) delete db().sess[t]; });
+      save(); return { ok:true };
+    },
+    async adminDeleteOrg(s, id){
+      const b = boss(s), o = orgs()[id];
+      if (!o) throw new Error("Organizador não encontrado");
+      if (o.super) throw new Error("Não dá para apagar um super user");
+      let n = 0; Object.values(db().games).forEach(g => { if (g.owner === id) { g.owner = b.id; n++; } });
+      delete orgs()[id]; Object.keys(db().sess).forEach(t => { if (db().sess[t] === id) delete db().sess[t]; });
+      save(); return { ok:true, games:n };
+    },
+    async adminList(s){
+      const o = me(s), os = orgs();
+      const pls = Object.values(db().players).filter(p => !p.pending);
+      const games = Object.values(db().games).filter(g => o.super || g.owner === o.id || g.allow_copy)
+        .map(g => ({ code:g.code, name:g.name, radius:g.radius, created_at:g.created_at || null, listed:g.listed !== false, simulate:g.allow_simulate === true,
+          copy:g.allow_copy === true, owner:os[g.owner]?.name ?? null, mine:g.owner === o.id, edit:!!o.super || g.owner === o.id,
+          points:g.points.length, players:pls.filter(p => p.code === g.code).length,
+          finished:pls.filter(p => p.code === g.code && p.finished_at).length }))
+        .sort((a,b) => (b.mine - a.mine) || (b.created_at || "").localeCompare(a.created_at || ""));
+      return { me:info(o), games };
+    },
+    async adminGet(s, code){
+      const g = myGame(me(s), code);
+      return { code:g.code, name:g.name, radius:g.radius, listed:g.listed !== false, simulate:g.allow_simulate === true, copy:g.allow_copy === true, points:structuredClone(g.points),
         players:Object.values(db().players).filter(p => p.code === g.code && !p.pending).length };
     },
-    async adminSave(pin, code, name, radius, points){
-      checkPin(pin); const g = game(code);
+    async adminSave(s, code, name, radius, points){
+      const g = myGame(me(s), code);
       if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
       g.name = (name||"").trim() || "Caça ao tesouro"; g.radius = radius || g.radius; g.points = cleanPoints(points);
       Object.values(db().players).forEach(p => {
@@ -606,10 +698,11 @@ const LocalAPI = (() => {
       });
       save(); return { code:g.code, name:g.name };
     },
-    async adminCopy(pin, code, name){
-      checkPin(pin); const src = game(code), d = db(); let c; do c = code6(); while (d.games[c]);
+    async adminCopy(s, code, name){
+      // Só a fonte do jogo (nome, raio e postos); a cópia fica de quem duplica
+      const o = me(s), src = myGame(o, code, true), d = db(); let c; do c = code6(); while (d.games[c]);
       d.games[c] = { code:c, name:(name||"").trim() || src.name + " (cópia)", radius:src.radius,
-        points:structuredClone(src.points), created_at:now() };
+        points:structuredClone(src.points), created_at:now(), owner:o.id, listed:src.owner === o.id };
       save(); return { code:c, name:d.games[c].name };
     },
     async reportPosition(token, lat, lng, acc){
@@ -617,15 +710,16 @@ const LocalAPI = (() => {
       const pos = { last_lat:lat, last_lng:lng, last_acc:acc ?? null, last_seen:now() };
       Object.assign(pl, pos); if (m) Object.assign(m, pos); save();
     },
-    async adminSetListed(pin, code, listed){ checkPin(pin); game(code).listed = listed !== false; save(); return { ok:true }; },
-    async adminSetSimulate(pin, code, on){ checkPin(pin); game(code).allow_simulate = on === true; save(); return { ok:true }; },
+    async adminSetListed(s, code, listed){ myGame(me(s), code).listed = listed !== false; save(); return { ok:true }; },
+    async adminSetSimulate(s, code, on){ myGame(me(s), code).allow_simulate = on === true; save(); return { ok:true }; },
+    async adminSetCopy(s, code, on){ myGame(me(s), code).allow_copy = on === true; save(); return { ok:true }; },
     async listGames(){
       return Object.values(db().games).filter(g => g.listed !== false)
         .sort((a,b) => (b.created_at || "").localeCompare(a.created_at || "")).slice(0, 20)
         .map(g => ({ code:g.code, name:g.name, points:g.points.length }));
     },
-    async adminTrack(pin, code){
-      checkPin(pin); const g = game(code);
+    async adminTrack(s, code){
+      const g = myGame(me(s), code);
       const pls = Object.values(db().players).filter(p => p.code === g.code && !p.pending);
       return { code:g.code, name:g.name, radius:g.radius, now:now(),
         points:g.points.map((p, i) => ({ seq:i+1, lat:p.lat, lng:p.lng, question:p.question,
@@ -637,15 +731,15 @@ const LocalAPI = (() => {
           .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
             : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
     },
-    async adminDeleteTeam(pin, code, team){
-      checkPin(pin); const g = game(code), d = db(), pl = d.players[team];
+    async adminDeleteTeam(s, code, team){
+      const g = myGame(me(s), code), d = db(), pl = d.players[team];
       if (!pl || pl.code !== g.code) throw new Error("Equipa não encontrada");
       delete d.players[team];
       Object.keys(d.members).forEach(t => { if (d.members[t].team === team) delete d.members[t]; });
       save(); return { ok:true };
     },
-    async adminDelete(pin, code){
-      checkPin(pin); const g = game(code), d = db();
+    async adminDelete(s, code){
+      const g = myGame(me(s), code), d = db();
       delete d.games[g.code];
       Object.keys(d.players).forEach(t => { if (d.players[t].code === g.code) delete d.players[t]; });
       save(); return { ok:true };
@@ -914,6 +1008,7 @@ function renderOrg(){
     <p class="note" style="margin:0">Toca no mapa para colocar um posto. A ordem dos toques é a ordem do percurso; o último é o tesouro.</p>
     <label class="toggle"><input type="checkbox" id="gListed"${d.listed !== false ? " checked" : ""}> Mostrar na lista de jogos do ecrã inicial</label>
     <label class="toggle"><input type="checkbox" id="gSim"${d.simulate === true ? " checked" : ""}> Permitir "Simular posição" (só para testes)</label>
+    <label class="toggle"><input type="checkbox" id="gCopy"${d.copy === true ? " checked" : ""}> Permitir que outros organizadores dupliquem este jogo</label>
     ${d.editing && d.players ? `<p class="note" style="margin:0;color:var(--bad)">${d.players === 1 ? "Já entrou 1 jogador" : `Já entraram ${d.players} jogadores`}. Ao guardar, quem está a meio passa a seguir os postos novos a partir do posto em que está.</p>` : ""}`;
   $("#bottomPanel").innerHTML = `
     <div class="row" style="align-items:center">
@@ -930,6 +1025,7 @@ function renderOrg(){
   $("#gName").oninput = e => { d.name = e.target.value; saveDraft(); };
   $("#gListed").onchange = e => { d.listed = e.target.checked; saveDraft(); };
   $("#gSim").onchange = e => { d.simulate = e.target.checked; saveDraft(); };
+  $("#gCopy").onchange = e => { d.copy = e.target.checked; saveDraft(); };
   $("#gRadius").onchange = e => { d.radius = +e.target.value; saveDraft(); drawOrgMap(); };
   $("#orgClear").onclick = () => {
     openSheet(`<h2>Apagar todos os postos?</h2><p class="note">Esta ação não se pode desfazer.</p>
@@ -1043,9 +1139,10 @@ function editPoint(idx, latlng){
 async function publish(){
   if (S.busy) return; S.busy = true;
   try {
-    const d = S.draft, res = await API.adminCreate(adminPin(), d.name, d.radius, d.points);
-    if (d.listed === false) await API.adminSetListed(adminPin(), res.code, false).catch(() => toast("O jogo ficou visível na lista. Esconde-o ao editar."));
-    if (d.simulate === true) await API.adminSetSimulate(adminPin(), res.code, true).catch(() => toast("Não deu para ligar \"Simular posição\". Liga-o ao editar."));
+    const d = S.draft, res = await API.adminCreate(adminSess(), d.name, d.radius, d.points);
+    if (d.listed === false) await API.adminSetListed(adminSess(), res.code, false).catch(() => toast("O jogo ficou visível na lista. Esconde-o ao editar."));
+    if (d.simulate === true) await API.adminSetSimulate(adminSess(), res.code, true).catch(() => toast("Não deu para ligar \"Simular posição\". Liga-o ao editar."));
+    if (d.copy === true) await API.adminSetCopy(adminSess(), res.code, true).catch(() => toast("Não deu para ligar \"Permitir duplicar\". Liga-o ao editar."));
     S.draft = { name:"", radius:d.radius, points:[] }; saveDraft(); renderOrg();
     openSheet(`<div class="label">Jogo publicado</div><h2>${esc(res.name)}</h2>
       <p class="note" style="margin:0">Os jogadores entram com este código:</p>
@@ -1060,9 +1157,10 @@ async function publish(){
 async function saveEdit(){
   if (S.busy) return; S.busy = true;
   try {
-    const d = S.draft, res = await API.adminSave(adminPin(), d.editing, d.name, d.radius, d.points);
-    await API.adminSetListed(adminPin(), d.editing, d.listed !== false);
-    await API.adminSetSimulate(adminPin(), d.editing, d.simulate === true);
+    const d = S.draft, res = await API.adminSave(adminSess(), d.editing, d.name, d.radius, d.points);
+    await API.adminSetListed(adminSess(), d.editing, d.listed !== false);
+    await API.adminSetSimulate(adminSess(), d.editing, d.simulate === true);
+    await API.adminSetCopy(adminSess(), d.editing, d.copy === true);
     S.draft = { name:"", radius:d.radius, points:[] }; saveDraft();
     toast(`Alterações guardadas em ${res.name}.`); show("admin");
   } catch(err) { adminError(err); }
@@ -1070,9 +1168,12 @@ async function saveEdit(){
 }
 
 /* ===== BACKOFFICE DO ORGANIZADOR ===== */
-const adminPin = () => sessionStorage.getItem("goodhunt_pin");
+/* Sessão do organizador: a chave que o servidor deu ao entrar com nome e PIN (o PIN não fica guardado) */
+const adminSess = () => sessionStorage.getItem("goodhunt_sess");
+const adminMe = () => { try { return JSON.parse(sessionStorage.getItem("goodhunt_me")) || {}; } catch(e) { return {}; } };
+function adminForget(){ ["goodhunt_sess", "goodhunt_me", "goodhunt_pin"].forEach(k => sessionStorage.removeItem(k)); }
 function adminError(err){
-  if (/PIN|tentativas/.test(err.message)) { sessionStorage.removeItem("goodhunt_pin"); if (S.view !== "admin") show("admin"); else renderAdmin(); }
+  if (err.login) { adminForget(); if (S.view !== "admin") show("admin"); else renderAdmin(); }
   toast(err.message);
 }
 /* Estado do servidor. Com o Supabase em pausa a app não lhe consegue chegar, por isso daqui não se
@@ -1110,37 +1211,130 @@ async function checkServer(){
 }
 async function renderAdmin(){
   checkServer();
-  const pin = adminPin();
-  $("#pinForm").hidden = !!pin; $("#adminBody").hidden = !pin; $("#adminLogout").hidden = !pin;
-  if (!pin) { $("#pinInput").value = ""; setTimeout(() => $("#pinInput").focus(), 50); return; }
+  const sess = adminSess();
+  $("#pinForm").hidden = !!sess; $("#adminBody").hidden = !sess; $("#adminLogout").hidden = !sess;
+  if (!sess) { $("#pinInput").value = ""; $("#orgName").value = localStorage.getItem("goodhunt_org_name") || ""; setTimeout(() => ($("#orgName").value ? $("#pinInput") : $("#orgName")).focus(), 50); return; }
+  renderUserBar(adminMe());
   $("#gamesList").innerHTML = `<p class="note">A carregar…</p>`;
   try {
-    const games = await API.adminList(pin);
+    const r = await API.adminList(sess), games = r.games;
+    sessionStorage.setItem("goodhunt_me", JSON.stringify(r.me)); renderUserBar(r.me);
     S.adminGames = games;
+    if (r.me.must_change && $("#sheet").hidden) changePinSheet(true);
     $("#gamesList").innerHTML = games.length ? games.map(g => `
       <div class="card game">
         <div class="game-head">
-          <div class="grow"><h3>${esc(g.name)}${g.listed === false ? `<span class="tag">Escondido</span>` : ""}${g.simulate ? `<span class="tag">Simular posição</span>` : ""}</h3>
+          <div class="grow"><h3>${esc(g.name)}${g.mine === false ? `<span class="tag">de ${esc(g.owner || "ninguém")}</span>` : ""}${g.listed === false ? `<span class="tag">Escondido</span>` : ""}${g.simulate ? `<span class="tag">Simular posição</span>` : ""}${g.copy ? `<span class="tag">Pode ser duplicado</span>` : ""}</h3>
             <div class="game-meta">${g.points} postos · raio ${g.radius} m · ${g.players} jogador${g.players === 1 ? "" : "es"}${g.finished ? `, ${g.finished} já ${g.finished === 1 ? "terminou" : "terminaram"}` : ""}${g.created_at ? " · criado a " + new Date(g.created_at).toLocaleDateString("pt-PT") : ""}</div></div>
           <div class="game-code">${esc(g.code)}</div>
         </div>
-        <div class="game-actions">
+        <div class="game-actions">${g.edit === false ? `
+          <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">${ic("copy")}Duplicar</button>
+          <button class="btn ghost" data-act="board" data-code="${esc(g.code)}" title="Classificação">${ic("trophy")}Ranking</button>` : `
           <button class="btn flag track" data-act="track" data-code="${esc(g.code)}" title="Acompanhar ao vivo">${ic("track")}Ao vivo</button>
           <button class="btn ghost" data-act="edit" data-code="${esc(g.code)}">${ic("edit")}Editar</button>
           <button class="btn ghost" data-act="copy" data-code="${esc(g.code)}">${ic("copy")}Duplicar</button>
           <button class="btn ghost" data-act="board" data-code="${esc(g.code)}" title="Classificação">${ic("trophy")}Ranking</button>
-          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}" aria-label="Apagar jogo" title="Apagar jogo">${ic("trash")}</button>
+          <button class="btn ghost del" data-act="del" data-code="${esc(g.code)}" aria-label="Apagar jogo" title="Apagar jogo">${ic("trash")}</button>`}
         </div>
-      </div>`).join("") : `<p class="note">Ainda não há jogos. Cria o primeiro.</p>`;
+      </div>`).join("") : `<p class="note">Ainda não tens jogos. Cria o primeiro.</p>`;
   } catch(err) { $("#gamesList").innerHTML = ""; adminError(err); }
 }
 $("#pinForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const pin = $("#pinInput").value.trim(); if (!pin) return;
-  try { await API.adminLogin(pin); sessionStorage.setItem("goodhunt_pin", pin); renderAdmin(); }
+  const name = $("#orgName").value.trim(), pin = $("#pinInput").value.trim();
+  if (!name) return $("#orgName").focus();
+  if (!pin) return $("#pinInput").focus();
+  try {
+    const r = await API.adminLogin(name, pin);
+    localStorage.setItem("goodhunt_org_name", name);
+    sessionStorage.setItem("goodhunt_sess", r.session); sessionStorage.setItem("goodhunt_me", JSON.stringify(r));
+    renderAdmin();
+  }
   catch(err) { $("#pinInput").value = ""; toast(err.message); }
 });
-$("#adminLogout").onclick = () => { sessionStorage.removeItem("goodhunt_pin"); renderAdmin(); };
+$("#adminLogout").onclick = () => { const s = adminSess(); if (s) API.adminLogout(s).catch(() => {}); adminForget(); renderAdmin(); };
+function renderUserBar(me){
+  $("#adminUser").innerHTML = `<div class="who"><div class="label">Organizador</div><b>${esc(me.name || "—")}</b>${me.super ? `<span class="tag">super user</span>` : ""}</div>
+    <button class="btn ghost small" id="pinChange">${ic("edit")}Mudar PIN</button>
+    ${me.super ? `<button class="btn ghost small" id="orgsOpen">${ic("users")}Organizadores</button>` : ""}`;
+  $("#pinChange").onclick = () => changePinSheet(false);
+  if ($("#orgsOpen")) $("#orgsOpen").onclick = orgsSheet;
+}
+// Mudar o próprio PIN. Com force (PIN provisório ou dado pelo super user) não se fecha sem o mudar.
+function changePinSheet(force){
+  openSheet(`<div class="label">${esc(adminMe().name || "")}</div><h2>${force ? "Escolhe um PIN novo" : "Mudar PIN"}</h2>
+    ${force ? `<p class="note" style="margin:0">O teu PIN é provisório. Escolhe um teu, de 6 a 12 algarismos, antes de continuar.</p>` : `<p class="note" style="margin:0">De 6 a 12 algarismos.</p>`}
+    <div class="field"><label class="label" for="pinOld">PIN atual</label><input id="pinOld" class="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></div>
+    <div class="field"><label class="label" for="pinNew">PIN novo</label><input id="pinNew" class="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></div>
+    <div class="field"><label class="label" for="pinNew2">Repete o PIN novo</label><input id="pinNew2" class="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></div>
+    <div class="row"><button class="btn ghost" id="pinCancel">${force ? ic("logout") + "Sair" : ic("close") + "Cancelar"}</button><button class="btn flag" id="pinSave">${ic("check")}Guardar</button></div>`);
+  S.sheetModal = force;
+  setTimeout(() => $("#pinOld").focus(), 50);
+  $("#pinCancel").onclick = () => { closeSheet(); if (force) $("#adminLogout").click(); };
+  $("#pinSave").onclick = async () => {
+    const a = $("#pinOld").value.trim(), n = $("#pinNew").value.trim();
+    if (n !== $("#pinNew2").value.trim()) return toast("Os dois PINs novos não são iguais.");
+    if (!/^[0-9]{6,12}$/.test(n)) return toast("O PIN novo tem de ter de 6 a 12 algarismos.");
+    try {
+      await API.adminChangePin(adminSess(), a, n);
+      sessionStorage.setItem("goodhunt_me", JSON.stringify({ ...adminMe(), must_change:false }));
+      closeSheet(); toast("PIN mudado.");
+    } catch(err) { if (err.login) closeSheet(); adminError(err); }
+  };
+}
+/* Super user: criar organizadores, dar-lhes um PIN novo e apagá-los (os jogos passam para quem apaga) */
+function orgsSheet(){
+  openSheet(`<div class="label">Área do organizador</div><h2>Organizadores</h2><ul class="orglist" id="orgList"><li class="note">A carregar…</li></ul>
+    <div class="field"><label class="label" for="newOrgName">Novo organizador</label><input id="newOrgName" maxlength="30" autocomplete="off" placeholder="Nome"></div>
+    <div class="field"><label class="label" for="newOrgPin">PIN provisório · 6 a 12 algarismos</label><input id="newOrgPin" class="pin" inputmode="numeric" autocomplete="off" maxlength="12"></div>
+    <p class="note" style="margin:0">Dá-lhe o nome e o PIN. Ao entrar pela primeira vez, escolhe um PIN só dele. Só vê e mexe nos jogos dele.</p>
+    <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Fechar</button><button class="btn flag" id="newOrgGo">${ic("plus")}Criar</button></div>`);
+  const load = async () => {
+    try {
+      const list = await API.adminOrgs(adminSess());
+      $("#orgList").innerHTML = list.map(o => `<li><span class="grow"><b>${esc(o.name)}</b>${o.super ? `<span class="tag">super user</span>` : ""}${o.must_change ? `<span class="tag">PIN provisório</span>` : ""}
+          <div class="note">${o.games} jogo${o.games === 1 ? "" : "s"}</div></span>
+        ${o.super ? "" : `<button class="btn ghost small" data-pin="${esc(o.id)}">${ic("edit")}Novo PIN</button>
+          <button class="iconbtn" data-del="${esc(o.id)}" aria-label="Apagar ${esc(o.name)}" title="Apagar organizador">${ic("trash")}</button>`}</li>`).join("");
+      $("#orgList").onclick = e => {
+        const b = e.target.closest("button"); if (!b) return;
+        const o = list.find(x => x.id === (b.dataset.pin || b.dataset.del));
+        if (b.dataset.pin) orgPinSheet(o); else orgDeleteSheet(o);
+      };
+    } catch(err) { closeSheet(); adminError(err); }
+  };
+  $("#newOrgGo").onclick = async () => {
+    try {
+      const r = await API.adminNewOrg(adminSess(), $("#newOrgName").value, $("#newOrgPin").value.trim());
+      toast(`Organizador ${r.name} criado.`); $("#newOrgName").value = ""; $("#newOrgPin").value = ""; load();
+    } catch(err) { if (err.login) closeSheet(); adminError(err); }
+  };
+  load();
+}
+function orgPinSheet(o){
+  openSheet(`<div class="label">Organizadores</div><h2>PIN novo para ${esc(o.name)}</h2>
+    <p class="note" style="margin:0">Para quem se esqueceu do PIN. Termina as sessões abertas dele e, ao entrar, tem de escolher outro.</p>
+    <div class="field"><label class="label" for="orgPin">PIN provisório · 6 a 12 algarismos</label><input id="orgPin" class="pin" inputmode="numeric" autocomplete="off" maxlength="12"></div>
+    <div class="row"><button class="btn ghost" id="orgPinBack">${ic("back")}Voltar</button><button class="btn flag" id="orgPinGo">${ic("check")}Guardar</button></div>`);
+  setTimeout(() => $("#orgPin").focus(), 50);
+  $("#orgPinBack").onclick = orgsSheet;
+  $("#orgPinGo").onclick = async () => {
+    try { await API.adminResetOrgPin(adminSess(), o.id, $("#orgPin").value.trim()); toast(`PIN de ${o.name} mudado.`); orgsSheet(); }
+    catch(err) { if (err.login) closeSheet(); adminError(err); }
+  };
+}
+function orgDeleteSheet(o){
+  openSheet(`<div class="label">Organizadores</div><h2>Apagar ${esc(o.name)}?</h2>
+    <p class="note" style="margin:0">${o.games ? `${o.games === 1 ? "O jogo dele passa" : `Os ${o.games} jogos dele passam`} para ti, com os jogadores e a classificação. ` : ""}Esta ação não se pode desfazer.</p>
+    <div class="row"><button class="btn ghost" id="orgDelBack">${ic("back")}Voltar</button><button class="btn" id="orgDelGo" style="background:var(--bad);color:#fff">${ic("trash")}Apagar</button></div>`);
+  $("#orgDelBack").onclick = orgsSheet;
+  $("#orgDelGo").onclick = async () => {
+    try { await API.adminDeleteOrg(adminSess(), o.id); toast(`${o.name} apagado.`); orgsSheet(); renderAdmin(); }
+    catch(err) { if (err.login) closeSheet(); adminError(err); }
+  };
+}
+
 $("#adminBack").onclick = e => { e.preventDefault(); show("home"); };
 $("#adminNew").onclick = () => {
   if (S.draft.editing) S.draft = { name:"", radius:S.draft.radius || 25, points:[] };
@@ -1154,15 +1348,15 @@ $("#gamesList").addEventListener("click", async e => {
   if (b.dataset.act === "edit") {
     S.busy = true;
     try {
-      const full = await API.adminGet(adminPin(), code);
-      S.draft = { name:full.name, radius:full.radius, points:full.points, editing:full.code, players:full.players, listed:full.listed !== false, simulate:full.simulate === true };
+      const full = await API.adminGet(adminSess(), code);
+      S.draft = { name:full.name, radius:full.radius, points:full.points, editing:full.code, players:full.players, listed:full.listed !== false, simulate:full.simulate === true, copy:full.copy === true };
       saveDraft(); S.centered = false; show("org"); renderOrg(); startGPS();
     } catch(err) { adminError(err); }
     finally { S.busy = false; }
   }
   if (b.dataset.act === "copy") {
     openSheet(`<div class="label">Duplicar ${esc(code)}</div><h2>Nome da cópia</h2>
-      <p class="note" style="margin:0">A cópia fica com os mesmos postos e perguntas, um código novo e nenhum jogador.</p>
+      <p class="note" style="margin:0">A cópia fica tua, com os mesmos postos e perguntas, um código novo e nenhum jogador nem resultado.${g.mine === false ? " Começa escondida da lista do ecrã inicial." : ""}</p>
       <div class="field"><label class="label" for="copyName">Nome</label><input id="copyName" value="${esc(g.name + " (cópia)")}"></div>
       <div class="field"><label class="label" for="copyMode">Percurso</label>
         <select id="copyMode"><option value="">Mesmo sentido</option>${REVERSE_MODES.map(m => `<option value="${m.id}">${m.label}</option>`).join("")}</select>
@@ -1174,10 +1368,10 @@ $("#gamesList").addEventListener("click", async e => {
       if (S.busy) return; S.busy = true;
       const mode = $("#copyMode").value;
       try {
-        const r = await API.adminCopy(adminPin(), code, $("#copyName").value);
+        const r = await API.adminCopy(adminSess(), code, $("#copyName").value);
         if (mode) {   // inverte a cópia acabada de criar (sem jogadores), com as funções que já existem
-          const full = await API.adminGet(adminPin(), r.code);
-          await API.adminSave(adminPin(), r.code, full.name, full.radius, reversePoints(full.points, mode));
+          const full = await API.adminGet(adminSess(), r.code);
+          await API.adminSave(adminSess(), r.code, full.name, full.radius, reversePoints(full.points, mode));
         }
         closeSheet(); toast(`Criado ${r.name} com o código ${r.code}${mode ? ", com o percurso invertido" : ""}.`); renderAdmin();
       }
@@ -1191,7 +1385,7 @@ $("#gamesList").addEventListener("click", async e => {
       <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button><button class="btn" id="delGo" style="background:var(--bad);color:#fff">${ic("trash")}Apagar</button></div>`);
     $("#delGo").onclick = async () => {
       try {
-        await API.adminDelete(adminPin(), code); closeSheet();
+        await API.adminDelete(adminSess(), code); closeSheet();
         toast(`Jogo ${code} apagado.`); renderAdmin();
       } catch(err) { closeSheet(); adminError(err); }
     };
@@ -1235,7 +1429,7 @@ function openTrack(code){
 async function loadTrack(){
   if (S.view !== "track") return;
   try {
-    const d = await API.adminTrack(adminPin(), S.track.code); S.track.data = d;
+    const d = await API.adminTrack(adminSess(), S.track.code); S.track.data = d;
     const now = new Date(d.now), total = d.points.length;
     $("#trackTitle").textContent = d.name;
     layers.clearLayers();
@@ -1279,7 +1473,7 @@ function askDeleteTeam(p){
     <p class="note" style="margin:0">A equipa sai da classificação e do Ao vivo, com os postos, os pontos e os jogadores. Nos telemóveis da equipa o jogo fecha. Esta ação não se pode desfazer.</p>
     <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button><button class="btn" id="teamDelGo" style="background:var(--bad);color:#fff">${ic("trash")}Excluir</button></div>`);
   $("#teamDelGo").onclick = async () => {
-    try { await API.adminDeleteTeam(adminPin(), code, p.id); closeSheet(); toast(`Equipa ${p.nickname} excluída.`); loadTrack(); }
+    try { await API.adminDeleteTeam(adminSess(), code, p.id); closeSheet(); toast(`Equipa ${p.nickname} excluída.`); loadTrack(); }
     catch(err) { closeSheet(); adminError(err); }
   };
 }
@@ -1566,8 +1760,8 @@ async function loadBoard(){
     if (!b) { $("#boardTitle").textContent = "Jogo não encontrado"; $("#boardRows").innerHTML = ""; return; }
     // O código da equipa deixa entrar na equipa, por isso só aparece ao organizador (vem do Ao vivo, com PIN)
     const codes = {};
-    if (["admin", "track", "org"].includes(S.backTo) && adminPin()) {
-      try { (await API.adminTrack(adminPin(), S.boardCode)).players.forEach(x => { if (x.recovery) codes[x.nickname + "|" + x.started_at] = x.recovery; }); } catch(e) {}
+    if (["admin", "track", "org"].includes(S.backTo) && adminSess()) {
+      try { (await API.adminTrack(adminSess(), S.boardCode)).players.forEach(x => { if (x.recovery) codes[x.nickname + "|" + x.started_at] = x.recovery; }); } catch(e) {}
     }
     $("#boardTitle").textContent = b.game_name;
     const now = new Date(b.now);
