@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.28.0 | 21/12/2026 | Ecrã inicial: cada jogo da lista mostra o organizador ("de luis.dias · 5 postos"), para distinguir jogos com o mesmo nome. |
 | 1.27.0 | 21/12/2026 | Vários organizadores: cada um entra com nome e PIN (6 a 12 algarismos, guardado em hash) e só vê e mexe nos seus jogos. O super user vê e edita todos e gere os organizadores (criar, PIN novo, apagar; os jogos de quem é apagado passam para ele). Mudar PIN. "Permitir duplicar" em cada jogo: os outros organizadores duplicam só a fonte do jogo. |
 | 1.26.0 | 21/12/2026 | Mapa: rodar com dois dedos, bússola para rodar e voltar ao norte, e botão de ecrã completo que esconde os menus (o jogador fica com a distância ao posto). Ao vivo: excluir uma equipa. Criar jogos passa a exigir o PIN no servidor. |
 | 1.25.0 | 18/12/2026 | Sem rede: a app abre no último posto, o mapa já visto fica guardado e uma resposta dada sem rede segue quando a rede volta. Barra "Sem rede"/"Ligado" no mapa. Área do organizador mostra o estado do servidor, com link para o reativar; tarefa diária no GitHub para o Supabase não entrar em pausa. |

@@ -877,11 +877,12 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- Lista pública do ecrã inicial: só nome, código e número de postos, nunca coordenadas
+-- Lista pública do ecrã inicial: só nome, organizador, código e número de postos, nunca coordenadas
 create or replace function list_games()
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x.j order by x.created_at desc), '[]'::jsonb) from (
     select g.created_at, jsonb_build_object('code', g.code, 'name', g.name,
+             'owner', (select name from organizers where id = g.owner_id),
              'points', (select count(*) from points where game_id = g.id)) j
     from games g where g.listed order by g.created_at desc limit 20) x
 $$;
