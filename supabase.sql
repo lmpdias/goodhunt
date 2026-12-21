@@ -562,6 +562,11 @@ alter table games add column if not exists allow_copy boolean not null default f
 insert into organizers (name, pin_hash, is_super, must_change)
 select 'Luís', extensions.crypt(s.admin_pin, extensions.gen_salt('bf')), true, s.admin_pin !~ '^[0-9]{6,12}$'
 from settings s where s.id = 1 and not exists (select 1 from organizers where is_super);
+-- Super user principal (o primeiro, o Luís): ninguém lhe tira o papel, lhe dá um PIN novo nem o apaga
+alter table organizers add column if not exists is_owner boolean not null default false;
+update organizers set is_owner = true
+where id = (select id from organizers where is_super order by created_at limit 1)
+  and not exists (select 1 from organizers where is_owner);
 -- Jogos sem dono (os de antes dos organizadores) passam para o super user
 update games set owner_id = (select id from organizers where is_super order by created_at limit 1)
 where owner_id is null;
@@ -579,6 +584,7 @@ drop function if exists admin_set_simulate(text, text, boolean);
 drop function if exists admin_delete_team(text, text, uuid);
 drop function if exists admin_delete_game(text, text);
 drop function if exists admin_create_game(text, text, int, jsonb);
+drop function if exists admin_create_organizer(text, text, text);
 
 -- Organizador da sessão (null se a chave não existe ou expirou). Cada uso prolonga a sessão.
 create or replace function _org(p_sess text)
@@ -666,14 +672,15 @@ begin
   if o.id is null then return _no_session(); end if;
   if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
   return jsonb_build_object('organizers', coalesce((
-    select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'super', x.is_super,
+    select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'super', x.is_super, 'owner', x.is_owner, 'me', x.id = o.id,
              'must_change', x.must_change, 'created_at', x.created_at,
              'games', (select count(*) from games where owner_id = x.id))
            order by x.is_super desc, lower(x.name))
     from organizers x), '[]'::jsonb));
 end $$;
 
-create or replace function admin_create_organizer(p_sess text, p_name text, p_pin text)
+-- Com p_super, o organizador novo também é super user (vê e edita tudo e gere organizadores)
+create or replace function admin_create_organizer(p_sess text, p_name text, p_pin text, p_super boolean default false)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare o organizers := _org(p_sess); n text := trim(coalesce(p_name, ''));
 begin
@@ -684,8 +691,25 @@ begin
   if exists (select 1 from organizers where lower(name) = lower(n)) then
     return jsonb_build_object('error', 'Já existe um organizador com esse nome');
   end if;
-  insert into organizers (name, pin_hash, must_change) values (n, extensions.crypt(p_pin, extensions.gen_salt('bf')), true);
+  insert into organizers (name, pin_hash, must_change, is_super)
+  values (n, extensions.crypt(p_pin, extensions.gen_salt('bf')), true, coalesce(p_super, false));
   return jsonb_build_object('ok', true, 'name', n);
+end $$;
+
+-- Torna um organizador super user ou tira-lhe esse papel. Ninguém muda o próprio, para haver sempre um.
+create or replace function admin_set_organizer_super(p_sess text, p_id uuid, p_super boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare o organizers := _org(p_sess);
+begin
+  if o.id is null then return _no_session(); end if;
+  if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
+  if p_id = o.id then return jsonb_build_object('error', 'Não podes mudar o teu próprio papel'); end if;
+  if exists (select 1 from organizers where id = p_id and is_owner) then
+    return jsonb_build_object('error', 'Ninguém tira o papel ao super user principal');
+  end if;
+  update organizers set is_super = coalesce(p_super, false) where id = p_id;
+  if not found then return jsonb_build_object('error', 'Organizador não encontrado'); end if;
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- PIN novo para quem se esqueceu: desbloqueia, termina as sessões dele e obriga-o a escolher outro
@@ -696,6 +720,9 @@ begin
   if o.id is null then return _no_session(); end if;
   if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
   if p_id = o.id then return jsonb_build_object('error', 'Para o teu PIN usa Mudar PIN'); end if;
+  if exists (select 1 from organizers where id = p_id and is_owner) then
+    return jsonb_build_object('error', 'Só o super user principal muda o PIN dele');
+  end if;
   if coalesce(p_pin, '') !~ '^[0-9]{6,12}$' then return jsonb_build_object('error', 'O PIN tem de ter de 6 a 12 algarismos'); end if;
   update organizers set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf')), must_change = true,
                         pin_fails = 0, pin_locked_until = null
@@ -713,7 +740,7 @@ begin
   if o.id is null then return _no_session(); end if;
   if not o.is_super then return jsonb_build_object('error', 'Só o super user gere organizadores'); end if;
   if exists (select 1 from organizers where id = p_id and is_super) then
-    return jsonb_build_object('error', 'Não dá para apagar um super user');
+    return jsonb_build_object('error', 'Tira-lhe primeiro o papel de super user');
   end if;
   update games set owner_id = o.id where owner_id = p_id;
   get diagnostics n = row_count;
@@ -929,7 +956,7 @@ revoke all on function join_game(text, text), get_state(uuid),
   create_team(text, text, text), join_team(text, text, text),
   new_team(text), find_team(text, text), rename_team(text, text, text),
   admin_login(text, text), admin_logout(text), admin_change_pin(text, text, text),
-  admin_list_organizers(text), admin_create_organizer(text, text, text),
+  admin_list_organizers(text), admin_create_organizer(text, text, text, boolean), admin_set_organizer_super(text, uuid, boolean),
   admin_reset_organizer_pin(text, uuid, text), admin_delete_organizer(text, uuid),
   admin_list_games(text), admin_create_game(text, text, int, jsonb), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
@@ -943,7 +970,7 @@ grant execute on function join_game(text, text), get_state(uuid),
   create_team(text, text, text), join_team(text, text, text),
   new_team(text), find_team(text, text), rename_team(text, text, text),
   admin_login(text, text), admin_logout(text), admin_change_pin(text, text, text),
-  admin_list_organizers(text), admin_create_organizer(text, text, text),
+  admin_list_organizers(text), admin_create_organizer(text, text, text, boolean), admin_set_organizer_super(text, uuid, boolean),
   admin_reset_organizer_pin(text, uuid, text), admin_delete_organizer(text, uuid),
   admin_list_games(text), admin_create_game(text, text, int, jsonb), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
