@@ -121,6 +121,18 @@ textarea{resize:vertical;min-height:72px}
 .ctl .f{width:30px;height:30px;border:2px solid var(--ink);border-radius:2px;background:linear-gradient(135deg,#fff 50%,#EE6A1F 50%);box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .ctl .n{margin-top:2px;background:var(--ink);color:#fff;font:700 12px/1 var(--body);padding:3px 6px;border-radius:6px;white-space:nowrap}
 .ctl.last .n{background:var(--flag)}
+/* Botões do mapa: bússola (toca para o norte, arrasta para rodar) e ecrã completo */
+.mapctl{position:absolute;right:max(calc(var(--u)*1.5),env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:600;display:flex;flex-direction:column;gap:var(--u)}
+.mapbtn{width:calc(var(--u)*6);height:calc(var(--u)*6);border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 2px 16px rgba(0,0,0,.12);display:grid;place-items:center;padding:0;cursor:pointer}
+#mapNorth{touch-action:none;cursor:grab}
+.mapbtn .needle{width:calc(var(--u)*4);height:calc(var(--u)*4)}
+/* Ecrã completo: esconde os painéis; o jogador fica só com a distância (ou o botão do desafio) */
+#mapScreen.max #topPanel,#mapScreen.max #bottomPanel{display:none}
+#mapScreen.max .hud.bottom{padding-bottom:max(calc(var(--u)*3),env(safe-area-inset-bottom))}
+.maxbar{display:flex;justify-content:center}
+.maxbar .dist{display:inline-flex;align-items:center;gap:var(--u);min-height:calc(var(--u)*6);padding:var(--u) calc(var(--u)*2);border-radius:calc(var(--u)*3);border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 16px rgba(0,0,0,.12);font-weight:700}
+.maxbar .dist b{font-family:var(--display);font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.maxbar .btn{box-shadow:0 2px 16px rgba(0,0,0,.12)}
 .me{width:18px;height:18px;border-radius:50%;background:var(--you);border:3px solid #fff;box-shadow:0 0 0 2px var(--you),0 2px 8px rgba(0,0,0,.4)}
 
 /* Folha (bottom sheet) */
@@ -188,6 +200,9 @@ a.btn{text-decoration:none}
 .teams button .grow{flex:1;min-width:0}
 .teams .k{width:calc(var(--u)*3);height:calc(var(--u)*3);flex:none;border-radius:50%;background:var(--you);color:#fff;display:grid;place-items:center;font:700 12px/1 var(--body)}
 .teams .k.fin{background:var(--flag)}
+.teams .trow{display:flex;align-items:center;gap:var(--u);border-bottom:1px solid var(--line)}
+.teams .trow>button[data-i]{flex:1;min-width:0;border-bottom:0}
+.teams .iconbtn{display:grid;place-items:center;padding:0;border:1px solid var(--line);color:var(--bad)}
 .solvers{display:flex;flex-direction:column;gap:var(--u);margin:0;padding:0;list-style:none}
 .solvers li{display:flex;justify-content:space-between;gap:calc(var(--u)*2);border-bottom:1px solid var(--line);padding-bottom:var(--u)}
 
@@ -248,7 +263,11 @@ a.btn{text-decoration:none}
 <section id="mapScreen" class="screen" hidden>
   <div id="map"></div>
   <div class="hud top"><div class="panel" id="topPanel"></div><div class="netbar" hidden></div></div>
-  <div class="hud bottom"><div class="panel" id="bottomPanel"></div></div>
+  <div class="hud bottom"><div class="panel" id="bottomPanel"></div><div class="maxbar" id="maxBar" hidden></div></div>
+  <div class="mapctl">
+    <button class="mapbtn" id="mapNorth" aria-label="Bússola: toca para pôr o norte para cima, arrasta para rodar o mapa" title="Toca: norte para cima · Arrasta: rodar"><svg class="needle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l4 10h-8z" fill="#B8362A"/><path d="M12 22l4-10h-8z" fill="#C9CDCB"/></svg></button>
+    <button class="mapbtn" id="mapMax" aria-label="Mapa em ecrã completo" title="Mapa em ecrã completo"></button>
+  </div>
 </section>
 
 <!-- CLASSIFICAÇÃO -->
@@ -263,6 +282,7 @@ a.btn{text-decoration:none}
 <div id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 /* ===== CONFIGURAÇÃO =====
@@ -271,8 +291,8 @@ a.btn{text-decoration:none}
 /* ===== VERSÃO =====
    Sobe a cada alteração publicada no main (ver docs/versoes.md). Aparece no rodapé do ecrã inicial.
    1.x.0 = funcionalidade nova; 1.x.y = correção. */
-const APP_VERSION = "1.25.0";
-const APP_DATE = "2026-12-18";
+const APP_VERSION = "1.26.0";
+const APP_DATE = "2026-12-21";
 
 const CONFIG = {
   SUPABASE_URL: "https://owbfigwczmvgwrbrnhfy.supabase.co",
@@ -307,6 +327,8 @@ const ICONS = {
   pin:'<path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
   bulb:'<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
   swap:'<path d="M7 3 3 7l4 4M3 7h14"/><path d="m17 21 4-4-4-4M21 17H7"/>',
+  expand:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  shrink:'<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 document.querySelectorAll("[data-ic]").forEach(b => b.insertAdjacentHTML("afterbegin", ic(b.dataset.ic)));
@@ -371,7 +393,6 @@ async function rpcAdmin(fn, args){
   return data;
 }
 const OnlineAPI = {
-  createGame: (name, radius, points) => rpc("create_game", { p_name:name, p_radius:radius, p_points:points }),
   joinGame:   (code, nick) => rpc("join_game", { p_code:code, p_nickname:nick }),
   createTeam: (code, team, nick) => rpc("create_team", { p_code:code, p_team:team, p_player:nick }),
   joinTeam:   (code, teamCode, nick) => rpc("join_team", { p_code:code, p_team_code:teamCode, p_player:nick }),
@@ -383,7 +404,8 @@ const OnlineAPI = {
   openHint:   (token, lat, lng, seq) => rpc("open_hint", { p_token:token, p_lat:lat, p_lng:lng, p_seq:seq ?? null }),
   answer:     (token, lat, lng, choice, seq) => rpc("answer", { p_token:token, p_lat:lat, p_lng:lng, p_choice:choice, p_seq:seq ?? null }),
   leaderboard:(code) => rpc("leaderboard", { p_code:code }),
-  adminGame:  (code, adminToken) => rpc("admin_game", { p_code:code, p_admin_token:adminToken }),
+  adminCreate:(pin, name, radius, points) => rpcAdmin("admin_create_game", { p_pin:pin, p_name:name, p_radius:radius, p_points:points }),
+  adminDeleteTeam:(pin, code, team) => rpcAdmin("admin_delete_team", { p_pin:pin, p_code:code, p_team:team }),
   adminLogin: (pin) => rpcAdmin("admin_login", { p_pin:pin }),
   adminList:  (pin) => rpcAdmin("admin_list_games", { p_pin:pin }).then(r => r.games),
   adminGet:   (pin, code) => rpcAdmin("admin_get_game", { p_pin:pin, p_code:code }),
@@ -428,12 +450,12 @@ const LocalAPI = (() => {
   const att = (pl, seq) => { pl.att = pl.att || {}; return pl.att[seq] = pl.att[seq] || { wrong:0, hint:false }; };
   function checkPin(pin){ if (pin !== "1234") throw new Error("PIN errado"); }   // no modo demo o PIN é fixo
   return {
-    async createGame(name, radius, points){
+    async adminCreate(pin, name, radius, points){
+      checkPin(pin);
       if (!points || points.length < 2) throw new Error("São precisos pelo menos 2 postos");
       const d = db(); let c; do c = code6(); while (d.games[c]);
-      const admin = uid();
-      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points:cleanPoints(points), admin_token:admin, created_at:now() };
-      save(); return { code:c, admin_token:admin, name:d.games[c].name };
+      d.games[c] = { code:c, name:(name||"").trim() || "Caça ao tesouro", radius, points:cleanPoints(points), created_at:now() };
+      save(); return { code:c, name:d.games[c].name };
     },
     async joinGame(code, nick){
       const g = db().games[(code||"").trim().toUpperCase()];
@@ -561,10 +583,6 @@ const LocalAPI = (() => {
           : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at));
       return { game_name:g.name, code:g.code, now:now(), total:g.points.length, players };
     },
-    async adminGame(code, adminToken){
-      const g = db().games[(code||"").trim().toUpperCase()];
-      return g && g.admin_token === adminToken ? { code:g.code, name:g.name, radius:g.radius, points:g.points } : null;
-    },
     async adminLogin(pin){ checkPin(pin); return { ok:true }; },
     async adminList(pin){
       checkPin(pin);
@@ -591,7 +609,7 @@ const LocalAPI = (() => {
     async adminCopy(pin, code, name){
       checkPin(pin); const src = game(code), d = db(); let c; do c = code6(); while (d.games[c]);
       d.games[c] = { code:c, name:(name||"").trim() || src.name + " (cópia)", radius:src.radius,
-        points:structuredClone(src.points), admin_token:uid(), created_at:now() };
+        points:structuredClone(src.points), created_at:now() };
       save(); return { code:c, name:d.games[c].name };
     },
     async reportPosition(token, lat, lng, acc){
@@ -619,6 +637,13 @@ const LocalAPI = (() => {
           .sort((a,b) => (a.finished_at && b.finished_at) ? a.finished_at.localeCompare(b.finished_at)
             : a.finished_at ? -1 : b.finished_at ? 1 : (b.step - a.step) || a.started_at.localeCompare(b.started_at)) };
     },
+    async adminDeleteTeam(pin, code, team){
+      checkPin(pin); const g = game(code), d = db(), pl = d.players[team];
+      if (!pl || pl.code !== g.code) throw new Error("Equipa não encontrada");
+      delete d.players[team];
+      Object.keys(d.members).forEach(t => { if (d.members[t].team === team) delete d.members[t]; });
+      save(); return { ok:true };
+    },
     async adminDelete(pin, code){
       checkPin(pin); const g = game(code), d = db();
       delete d.games[g.code];
@@ -642,6 +667,7 @@ function toast(msg, ms=3200){
   clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms);
 }
 function show(view){
+  if (S.max && view !== S.view) setMax(false);
   S.view = view;
   $("#home").hidden = view !== "home";
   $("#mapScreen").hidden = !(view === "org" || view === "play" || view === "track");
@@ -663,10 +689,52 @@ $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet" && !S.s
 /* ===== MAPA ===== */
 function ensureMap(){
   if (map) return;
-  map = L.map("map", { zoomControl:false }).setView(CONFIG.START.slice(0,2), CONFIG.START[2]);
+  // Rodar com dois dedos (leaflet-rotate). Sem inclinação: o mapa fica sempre visto de cima.
+  const rot = !!L.Map.prototype.setBearing;
+  map = L.map("map", { zoomControl:false, ...(rot ? { rotate:true, touchRotate:true, rotateControl:false, pitchDrag:false, touchPitch:false } : {}) })
+    .setView(CONFIG.START.slice(0,2), CONFIG.START[2]);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, crossOrigin:true, attribution:"© OpenStreetMap" }).addTo(map);
   layers = L.layerGroup().addTo(map);
   map.on("click", onMapClick);
+  if (rot) { map.on("rotate", drawNorth); drawNorth(); } else $("#mapNorth").hidden = true;
+}
+/* Bússola: a agulha aponta para o norte. Tocar põe o norte para cima; arrastar para os lados roda o mapa. */
+function drawNorth(){ $("#mapNorth .needle").style.transform = `rotate(${map.getBearing() || 0}deg)`; }
+(() => {
+  const b = $("#mapNorth"); let drag = null;
+  b.addEventListener("pointerdown", e => { if (!map?.setBearing) return; e.preventDefault(); drag = { id:e.pointerId, x:e.clientX, moved:false }; b.setPointerCapture(e.pointerId); });
+  b.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x; if (!drag.moved && Math.abs(dx) < 4) return;
+    drag.moved = true; drag.x = e.clientX; map.setBearing(map.getBearing() + dx * 0.8);
+  });
+  const end = e => { if (!drag || e.pointerId !== drag.id) return; const tap = !drag.moved; drag = null; if (tap && e.type === "pointerup") map.resetNorth(); };
+  b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
+})();
+/* Mapa em ecrã completo: esconde os painéis de cima e de baixo. O jogador fica com a distância ao posto,
+   que passa a botão "Abrir desafio" quando chega ao raio. O botão volta aos menus normais. */
+function setMax(on){
+  S.max = !!on;
+  $("#mapScreen").classList.toggle("max", S.max);
+  $("#mapMax").innerHTML = ic(S.max ? "shrink" : "expand");
+  $("#mapMax").setAttribute("aria-label", S.max ? "Voltar aos menus" : "Mapa em ecrã completo");
+  $("#mapMax").title = $("#mapMax").getAttribute("aria-label");
+  if (S.max) keepAwake();
+  renderMaxBar();
+  if (map) setTimeout(() => map.invalidateSize(), 50);
+}
+$("#mapMax").onclick = () => setMax(!S.max);
+setMax(false);
+function renderMaxBar(){
+  const bar = $("#maxBar"), g = S.game;
+  if (!S.max || S.view !== "play" || !g || g.finished) { bar.hidden = true; return; }
+  const d = (S.pos && g.target) ? distM(S.pos.lat, S.pos.lng, g.target.lat, g.target.lng) : null;
+  const last = g.step === g.total - 1, what = last ? "Tesouro" : `Posto ${g.step+1}`;
+  bar.hidden = false;
+  bar.innerHTML = d != null && d <= g.radius
+    ? `<button class="btn flag" id="maxChal">${ic("flag")}Cheguei! Abrir desafio</button>`
+    : `<span class="dist">${ic("pin")}${what} · <b>${d == null ? "—" : d < 1000 ? Math.round(d) : (d/1000).toFixed(2)}</b> ${d == null ? "à espera de GPS" : d < 1000 ? "m" : "km"}</span>`;
+  if ($("#maxChal")) $("#maxChal").onclick = openChallenge;
 }
 function ctlIcon(label, last){
   return L.divIcon({ className:"", iconSize:[60,52], iconAnchor:[30,17],
@@ -975,7 +1043,7 @@ function editPoint(idx, latlng){
 async function publish(){
   if (S.busy) return; S.busy = true;
   try {
-    const d = S.draft, res = await API.createGame(d.name, d.radius, d.points);
+    const d = S.draft, res = await API.adminCreate(adminPin(), d.name, d.radius, d.points);
     if (d.listed === false) await API.adminSetListed(adminPin(), res.code, false).catch(() => toast("O jogo ficou visível na lista. Esconde-o ao editar."));
     if (d.simulate === true) await API.adminSetSimulate(adminPin(), res.code, true).catch(() => toast("Não deu para ligar \"Simular posição\". Liga-o ao editar."));
     S.draft = { name:"", radius:d.radius, points:[] }; saveDraft(); renderOrg();
@@ -986,7 +1054,7 @@ async function publish(){
       <div class="row"><button class="btn ghost" id="pubCopy">${ic("copy")}Copiar código</button><button class="btn flag" id="pubBoard">${ic("trophy")}Ver classificação</button></div>`);
     $("#pubCopy").onclick = async () => { try { await navigator.clipboard.writeText(res.code); toast("Código copiado."); } catch(e){ toast("Não deu para copiar. O código é " + res.code); } };
     $("#pubBoard").onclick = () => { closeSheet(); openBoard(res.code); };
-  } catch(err) { toast(err.message); }
+  } catch(err) { adminError(err); }
   finally { S.busy = false; }
 }
 async function saveEdit(){
@@ -1155,6 +1223,8 @@ function openTrack(code){
   $("#trackBack").onclick = () => show("admin");
   $("#trackBoard").onclick = () => openBoard(code);
   $("#trackTeams").onclick = e => {
+    const del = e.target.closest("button[data-del]");
+    if (del) return askDeleteTeam(S.track.data.players[+del.dataset.del]);
     const b = e.target.closest("button[data-i]"); if (!b) return;
     const p = S.track.data.players[+b.dataset.i];
     if (p.lat != null) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17));
@@ -1197,10 +1267,21 @@ async function loadTrack(){
       ? `${d.players.length} equipa${d.players.length === 1 ? "" : "s"} · ${fin} ${fin === 1 ? "terminou" : "terminaram"} · ao vivo`
       : "Ainda nenhuma equipa entrou · ao vivo";
     $("#trackTeams").innerHTML = d.players.map((p, i) => `
-      <button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}"${p.finished_at ? "" : ` style="background:${teamColor(i)}"`}>${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
+      <div class="trow"><button data-i="${i}"><span class="k${p.finished_at ? " fin" : ""}"${p.finished_at ? "" : ` style="background:${teamColor(i)}"`}>${esc((p.nickname.trim()[0] || "?").toUpperCase())}</span>
         <span class="grow"><b>${esc(p.nickname)}</b>${(p.members || []).length ? `<div class="note">${p.members.map(m => esc(m.name)).join(", ")}</div>` : ""}<div class="note">${p.finished_at ? `Terminou em ${fmtDur(new Date(p.finished_at) - new Date(p.started_at))}` : `${p.step} de ${total} postos`}${p.score != null ? ` · ${p.score} pontos` : ""}${p.wrong ? ` · ${p.wrong} erro${p.wrong === 1 ? "" : "s"}` : ""}${p.recovery ? ` · código <b>${esc(p.recovery)}</b>` : ""}</div></span>
-        <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>`).join("");
+        <span class="note">${p.last_seen ? ago(now - new Date(p.last_seen)) : "sem posição"}</span></button>
+        <button class="iconbtn" data-del="${i}" aria-label="Excluir ${esc(p.nickname)}" title="Excluir equipa">${ic("trash")}</button></div>`).join("");
   } catch(err) { clearInterval(S.trackTimer); adminError(err); }
+}
+function askDeleteTeam(p){
+  const code = S.track.code;
+  openSheet(`<div class="label">Excluir equipa · ${esc(code)}</div><h2>Excluir ${esc(p.nickname)}?</h2>
+    <p class="note" style="margin:0">A equipa sai da classificação e do Ao vivo, com os postos, os pontos e os jogadores. Nos telemóveis da equipa o jogo fecha. Esta ação não se pode desfazer.</p>
+    <div class="row"><button class="btn ghost" onclick="closeSheet()">${ic("close")}Cancelar</button><button class="btn" id="teamDelGo" style="background:var(--bad);color:#fff">${ic("trash")}Excluir</button></div>`);
+  $("#teamDelGo").onclick = async () => {
+    try { await API.adminDeleteTeam(adminPin(), code, p.id); closeSheet(); toast(`Equipa ${p.nickname} excluída.`); loadTrack(); }
+    catch(err) { closeSheet(); adminError(err); }
+  };
 }
 function showPointSolvers(p, last){
   const list = p.solved_by;
@@ -1229,7 +1310,8 @@ async function syncGame(){
   const g = S.game;
   if (!g || g.finished || S.view !== "play" || S.busy || S.revealing || document.hidden) return;
   if (pendingAnswer()) return flushOutbox();   // primeiro a resposta guardada; o estado vem com ela
-  let st; try { st = await API.getState(g.token); } catch(err) { return; }
+  let st; try { st = await API.getState(g.token); }
+  catch(err) { if (isUnknownPlayer(err) && S.game === g) { closeGame(); toast("A tua equipa foi excluída do jogo pelo organizador.", 6000); } return; }
   if (S.game !== g || S.busy || S.revealing) return;   // entretanto este telemóvel mexeu no jogo
   if (st.step !== g.step || st.finished) return teamMoved(st);
   if (st.score !== g.score || st.locked_until !== g.locked_until || (st.members || []).length !== (g.members || []).length) {
@@ -1288,6 +1370,7 @@ function renderPlayHud(){
   if ($("#closeGame")) $("#closeGame").onclick = closeGame;
   if ($("#openChal")) $("#openChal").onclick = openChallenge;
   if ($("#simT")) $("#simT").onchange = e => { S.simulate = e.target.checked; toast(S.simulate ? "Toca no mapa para mudar a tua posição." : "A usar o GPS real."); };
+  renderMaxBar();
 }
 async function openChallenge(){
   if (!S.pos || S.busy) return; S.busy = true;

@@ -12,7 +12,7 @@ O conceito, os desafios e o estado do projeto estão em [docs/projeto.md](docs/p
 
 | Ficheiro | Função |
 | :---- | :---- |
-| `index.html` | A app inteira: HTML, CSS e JavaScript num só ficheiro, sem build. Leaflet e Supabase JS vêm de CDN. |
+| `index.html` | A app inteira: HTML, CSS e JavaScript num só ficheiro, sem build. Leaflet (com o plugin leaflet-rotate) e Supabase JS vêm de CDN. |
 | `supabase.sql` | Tabelas e funções RPC do servidor. Tem de ser sempre igual ao que está aplicado no Supabase. |
 | `sw.js` | Service worker: página da rede primeiro (para as versões novas chegarem), cópia para abrir sem rede e mosaicos do mapa já vistos. Nunca descarrega zonas por antecipação. |
 | `.github/workflows/manter-supabase-ativo.yml` | Pedido diário ao Supabase para o plano Free não entrar em pausa. |

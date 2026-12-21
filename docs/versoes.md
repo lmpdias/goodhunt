@@ -15,6 +15,7 @@ A app também pede a página publicada sem cache ao abrir. Se a versão publicad
 
 | Versão | Data | O que mudou |
 | :---- | :---- | :---- |
+| 1.26.0 | 21/12/2026 | Mapa: rodar com dois dedos, bússola para rodar e voltar ao norte, e botão de ecrã completo que esconde os menus (o jogador fica com a distância ao posto). Ao vivo: excluir uma equipa. Criar jogos passa a exigir o PIN no servidor. |
 | 1.25.0 | 18/12/2026 | Sem rede: a app abre no último posto, o mapa já visto fica guardado e uma resposta dada sem rede segue quando a rede volta. Barra "Sem rede"/"Ligado" no mapa. Área do organizador mostra o estado do servidor, com link para o reativar; tarefa diária no GitHub para o Supabase não entrar em pausa. |
 | 1.24.0 | 18/12/2026 | Juntar-me a uma equipa só com o código da equipa; o nome deixa de chegar. O código só o veem a própria equipa e o organizador. |
 | 1.23.0 | 18/12/2026 | Classificação aberta pela área do organizador mostra o código de cada equipa entre parênteses. |

@@ -3,7 +3,7 @@
    - A página (index.html) vem sempre da rede primeiro. Só se a rede falhar é que se usa a
      cópia guardada. Assim a app nunca fica presa numa versão antiga e o aviso
      "Há uma versão nova" continua a funcionar.
-   - Leaflet, Supabase JS, letra e ícones: guardados na primeira vez, servidos da cópia e
+   - Leaflet (e o leaflet-rotate), Supabase JS, letra e ícones: guardados na primeira vez, servidos da cópia e
      renovados em segundo plano.
    - Mosaicos do mapa (OpenStreetMap): só os que o telemóvel já mostrou. Nunca se descarregam
      zonas por antecipação: as regras do OpenStreetMap proíbem-no e isso revelaria onde ficam
@@ -25,6 +25,7 @@ const CORE = [
   "icons/icon-192.png",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
+  "https://cdn.jsdelivr.net/npm/leaflet-rotate@0.6.2/dist/leaflet-rotate.js",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
 ];
 

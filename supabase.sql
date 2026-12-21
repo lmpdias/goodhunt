@@ -218,15 +218,18 @@ begin
   end loop;
 end $$;
 
-create or replace function create_game(p_name text, p_radius int, p_points jsonb)
+-- Criar um jogo: só na área do organizador, com o PIN
+drop function if exists create_game(text, int, jsonb);
+create or replace function admin_create_game(p_pin text, p_name text, p_radius int, p_points jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare g games;
+declare e text := _pin_error(p_pin); g games;
 begin
+  if e is not null then return jsonb_build_object('error', e); end if;
   insert into games (code, name, radius_m)
   values (_new_code(), coalesce(nullif(trim(p_name), ''), 'Caça ao tesouro'), coalesce(p_radius, 25))
   returning * into g;
   perform _insert_points(g.id, p_points);
-  return jsonb_build_object('code', g.code, 'admin_token', g.admin_token, 'name', g.name);
+  return jsonb_build_object('code', g.code, 'name', g.name);
 end $$;
 
 create or replace function join_game(p_code text, p_nickname text)
@@ -515,18 +518,8 @@ returns void language sql security definer set search_path = public as $$
   where id = _team_id(p_token);
 $$;
 
--- Organizador volta a abrir o seu jogo (precisa do token de administração)
-create or replace function admin_game(p_code text, p_admin_token uuid)
-returns jsonb language sql security definer set search_path = public as $$
-  select jsonb_build_object('code', g.code, 'name', g.name, 'radius', g.radius_m,
-    'points', coalesce((select jsonb_agg(jsonb_build_object(
-        'lat', p.lat, 'lng', p.lng, 'question', p.question,
-        'options', p.options, 'correct', p.correct,
-        'hint', p.hint, 'conclusion', p.conclusion,
-        'points_ok', p.points_ok, 'points_wrong', p.points_wrong, 'hint_cost', p.hint_cost) order by p.seq)
-      from points p where p.game_id = g.id), '[]'::jsonb))
-  from games g where g.code = upper(trim(p_code)) and g.admin_token = p_admin_token
-$$;
+-- Função antiga, de antes da área do organizador: já não é usada e abria o jogo só com um token
+drop function if exists admin_game(text, uuid);
 
 -- ===== Backoffice do organizador (protegido por PIN) =====
 -- O PIN fica só no servidor. Depois de 5 PINs errados seguidos, o backoffice
@@ -701,6 +694,19 @@ returns jsonb language sql stable security definer set search_path = public as $
     from games g where g.listed order by g.created_at desc limit 20) x
 $$;
 
+-- Exclui uma equipa: sai da classificação e do Ao vivo, com os jogadores, postos e tentativas dela.
+-- Nos telemóveis da equipa aparece "Jogador desconhecido" e a app volta ao início.
+create or replace function admin_delete_team(p_pin text, p_code text, p_team uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare e text := _pin_error(p_pin);
+begin
+  if e is not null then return jsonb_build_object('error', e); end if;
+  delete from players pl using games g
+  where pl.id = p_team and pl.game_id = g.id and g.code = upper(trim(p_code));
+  if not found then return jsonb_build_object('error', 'Equipa não encontrada'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- Apaga o jogo, os postos e os jogadores
 create or replace function admin_delete_game(p_pin text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -719,9 +725,9 @@ revoke all on function _recovery_code() from public, anon, authenticated;
 revoke all on function _team_id(uuid), _me(uuid), _team_name(uuid) from public, anon, authenticated;
 revoke all on function _new_code(), _insert_points(uuid, jsonb), _pin_error(text)
   from public, anon, authenticated;
-revoke all on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
+revoke all on function admin_create_game(text, text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
-  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
+  leaderboard(text), recover_player(text, text, text), admin_delete_team(text, text, uuid),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
@@ -730,9 +736,9 @@ revoke all on function create_game(text, int, jsonb), join_game(text, text), get
   admin_set_simulate(text, text, boolean), open_hint(uuid, float8, float8, int),
   create_team(text, text, text), join_team(text, text, text),
   new_team(text), find_team(text, text), rename_team(text, text, text) from public;
-grant execute on function create_game(text, int, jsonb), join_game(text, text), get_state(uuid),
+grant execute on function admin_create_game(text, text, int, jsonb), join_game(text, text), get_state(uuid),
   check_in(uuid, float8, float8), answer(uuid, float8, float8, int, int),
-  leaderboard(text), admin_game(text, uuid), recover_player(text, text, text),
+  leaderboard(text), recover_player(text, text, text), admin_delete_team(text, text, uuid),
   admin_login(text), admin_list_games(text), admin_get_game(text, text),
   admin_save_game(text, text, text, int, jsonb), admin_copy_game(text, text, text),
   admin_delete_game(text, text), admin_track_game(text, text),
